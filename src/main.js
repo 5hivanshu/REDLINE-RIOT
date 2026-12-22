@@ -25,7 +25,7 @@ import { CREDITS } from './credits.js';
 import { VOICES } from './voices.js';
 import * as au from './audio.js';
 import { createFlow } from './flow.js';
-import { note, trouble } from './load.js';
+import { note, retry, trouble } from './load.js';
 import { makeStore, cleanSettings, PROFILES, keyName } from './settings.js';
 import { createMenus } from './menus.js';
 import { createCombat } from './combat.js';
@@ -51,7 +51,7 @@ const ask = (what, back) => new Promise(done => {
 
 /* ---------- boot ---------- */
 veil(true, 'Preparing garage');
-await Promise.all([...['600', '700', 'italic 700'].map(f => document.fonts.load(`${f} 40px "Barlow Condensed"`).catch(e => note('font', e))), init()]);
+await Promise.all([...['600', '700', 'italic 700'].map(f => document.fonts.load(`${f} 40px "Barlow Condensed"`).catch(e => note('font', e))), retry('physics', init, { limit: 60000 })]).catch(e => { stop('Could not load', 'The physics engine did not arrive. Check your internet and reload the page.'); throw e; });
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), powerPreference: 'high-performance' }); } catch { stop('No 3D here', 'Your browser has WebGL turned off. Try Chrome or Edge.'); throw new Error('no webgl'); }
 const gpu = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
 const suits = PROFILES[['low', 'medium', 'high'][coarse && !lite ? 2 : coarse ? (navigator.deviceMemory || 8) < 4 ? 0 : 1 : /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(tm\) [ab]/i.test(gpu) ? 2 : 1]]; // what Automatic starts from: built-in graphics get medium
