@@ -1,6 +1,6 @@
 // Post-processing, particles, ribbons, skid marks.
 import * as THREE from 'three';
-import { LIGHT } from './paint.js';
+import { LIGHT, SHADE } from './paint.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -89,7 +89,7 @@ export function makePost(renderer, scene, camera, quality) {
           for(int i=0;i<4;i++) o+=open(uSun.xy+vec2(cos(float(i)*1.57),sin(float(i)*1.57)*uAsp)*.008); o*=uSun.z*.25*min(1.,uShaft*3.); vec2 q=d*vec2(uAsp,1.),h=(uSun.xy-.5)*vec2(uAsp,1.); float gh=smoothstep(.09,.07,length(q+h*.45))*.05+smoothstep(.045,.03,length(q+h*.8))*.09+smoothstep(.17,.16,length(q+h*1.25))*smoothstep(.12,.16,length(q+h*1.25))*.05; c+=uGlow*o*(exp(-abs(s.y)*130.)*exp(-abs(s.x)*2.6)*.5+gh+exp(-sl*9.)*.5); }
         #endif
         c+=uTint*(.1+.9*smoothstep(.25,1.,l));
-        c*=1.-smoothstep(.45,1.25,l)*.55; c=pow(max(c,0.)*5.5,vec3(1.14))*.1818; float lu=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(lu),c,uSat),0.)*mix(uSh,uHi,smoothstep(.015,.45,lu));
+        c*=1.-smoothstep(.55,1.35,l)*.42; c=pow(max(c,0.)*5.5,vec3(1.14))*.1818; float lu=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(lu),c,uSat),0.)*mix(uSh,uHi,smoothstep(.015,.45,lu));
         gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -120,7 +120,7 @@ export function makeFx(scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 2));
   // Premultiplied blending: alpha 0 adds light (sparks), alpha 1 covers (smoke). ps = size, seed (seed 0 = plain dot)
   const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 } },
-    vertexShader: 'attribute vec4 pc; attribute vec2 ps; varying vec4 vC; varying float vS; uniform float uH; void main(){ vC=pc; vS=ps.y; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.7,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(1.4,4.6+min(3.,ps.x),-p.z); }',
+    vertexShader: 'attribute vec4 pc; attribute vec2 ps; varying vec4 vC; varying float vS; uniform float uH; void main(){ vC=pc; vS=ps.y; vec4 p=modelViewMatrix*vec4(position+vec3(0.,step(.001,pc.a)*ps.x*.4,0.),1.); /* smoke stands on the road instead of being sliced by it */ gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.7,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(1.4,4.6+min(3.,ps.x),-p.z); }',
     fragmentShader: 'varying vec4 vC; varying float vS; void main(){ vec2 q=gl_PointCoord-.5; float d=length(q)*2.,a=smoothstep(1.,.15,d); if(vS>0.){ float c=cos(vS*9.),s=sin(vS*9.); vec2 r=mat2(c,s,-s,c)*q*7.+vS*20.; float n=sin(r.x+sin(r.y*1.3+vS))*sin(r.y+sin(r.x*1.7))*.5+sin(r.x*2.3+r.y*1.1)*sin(r.y*2.6-r.x)*.25; a*=clamp(.62+n*.6,0.,1.); } gl_FragColor=vec4(vC.rgb*a,vC.a*a); }' }));
   pts.frustumCulled = false; pts.renderOrder = 6; scene.add(pts);
   const c = new THREE.Color(), rnd = Math.random, R = (a = 1) => (rnd() - .5) * 2 * a, rot = (q, x, y, z) => { const a = 2 * (q.y * z - q.z * y), b = 2 * (q.z * x - q.x * z), d = 2 * (q.x * y - q.y * x); return [x + q.w * a + q.y * d - q.z * b, y + q.w * b + q.z * a - q.x * d, z + q.w * d + q.x * b - q.y * a]; };
@@ -128,8 +128,8 @@ export function makeFx(scene) {
   function spawn(x, y, z, vx, vy, vz, o) { const p = P[head]; head = (head + 1) % CAP; Object.assign(p, { x, y, z, vx, vy, vz, life: o.life, max: o.life, s: o.s, grow: o.grow || 0, g: o.g || 0, drag: o.drag || 0, a: o.a || 0, seed: o.n || o.a && o.a < 1 ? .1 + rnd() : 0, fl: o.fl }); c.set(o.c).multiplyScalar((o.k || 1) * (o.a ? dim : 1)); p.r = c.r; p.gn = c.g; p.b = c.b; }
   // Skid marks laid on the road
   const SK = 1400, sp = new Float32Array(SK * 12), sc = new Float32Array(SK * 16), sg = new THREE.BufferGeometry(), si = []; let sh = 0; for (let i = 0; i < SK; i++) { const o = i * 4; si.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
-  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 4)); sg.setIndex(si);
-  const skid = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -2 })); skid.frustumCulled = false; skid.renderOrder = 1; scene.add(skid);
+  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 4)); sg.setIndex(si); sg.setAttribute('e', new THREE.BufferAttribute(Float32Array.from({ length: SK * 4 }, (_, i) => i % 2 ? 1 : -1), 1));
+  const skid = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, polygonOffset: true, polygonOffsetFactor: -2, ...SHADE, vertexShader: 'attribute vec4 color; attribute float e; varying float a,x; varying vec2 w; void main(){ a=color.a; x=e; w=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float a,x; varying vec2 w; void main(){ float g=.75+.25*sin(x*17.),n=.8+.2*sin(w.x*3.1+sin(w.y*2.3)*2.); gl_FragColor=vec4(vec3(.012),a*g*n*smoothstep(1.,.55,abs(x))); }' })); skid.frustumCulled = false; skid.renderOrder = 1; scene.add(skid);
   const tracks = new Map(), TN = 40, hsl = (h, s, l) => c.setHSL(h, s, l);
   const COLS = { 0: t => hsl(.02 + .09 * (1 - t), 1, .5), 1: (t, T) => hsl((t * 1.1 + T * .6) % 1, 1, .55), 2: () => c.set('#8dff2a'), 3: t => hsl(.53 + t * .15, 1, .58), 4: t => hsl(.93 - t * .06, 1, .6) };
   class Trail { // two ribbons of light from the tail lamps
@@ -144,7 +144,7 @@ export function makeFx(scene) {
   }
   // Expanding rings for shockwaves, landings and skills
   const ringG = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), rings = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(ringG, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, ...LIGHT, uniforms: { uC: { value: new THREE.Color() }, uK: { value: 0 } }, vertexShader: 'varying vec2 u; varying float z; void main(){ u=position.xz; vec4 p=modelViewMatrix*vec4(position,1.); z=-p.z; gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 u; varying float z; uniform vec3 uC; uniform float uK; void main(){ float d=length(u); float r=pow(smoothstep(.7,.97,d),3.)*smoothstep(1.,.97,d); gl_FragColor=vec4(uC*r*uK*1.5*smoothstep(2.5,8.,z),1.); }' })); m.visible = false; m.renderOrder = 5; scene.add(m); return { m, t: 0, d: 1, r: 1 }; }); let rh = 0;
-  const ring = (x, y, z, color, r = 8, d = .6, inward) => { const e = rings[rh++ % rings.length]; Object.assign(e, { t: d, d, r, inward }); e.m.position.set(x, y + .3, z); e.m.material.uniforms.uC.value.set(color); e.m.visible = true; };
+  const ring = (x, y, z, color, r = 8, d = .6, inward) => { const e = rings[rh++ % rings.length]; Object.assign(e, { t: d, d, r, inward }); e.m.position.set(x, y + .3, z); api.lay?.(e.m); e.m.material.uniforms.uC.value.set(color); e.m.visible = true; };
   // Pickup orbs, missiles, oil, grapple lines
   const D = new THREE.Object3D(), mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
   const coreM = new THREE.MeshPhysicalMaterial({ color: '#0c0e12', metalness: .9, roughness: .12, clearcoat: 1, emissive: '#ff2f22', emissiveIntensity: .25 }), orb = mk(new THREE.OctahedronGeometry(.5, 0), coreM, 64), hoop = mk(new THREE.TorusGeometry(.86, .035, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb43a').multiplyScalar(3) }), 128), oil = mk(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#050407', roughness: .04, metalness: .3, iridescence: 1, iridescenceIOR: 1.7, transparent: true, opacity: .92, polygonOffset: true, polygonOffsetFactor: -3 }), 80);
@@ -164,7 +164,7 @@ export function makeFx(scene) {
     /** Continuous effects of one car: tyre smoke, dust, damage smoke, skill glows. */
     car(car, dt, dust, wet) {
       const v = Math.hypot(car.vx, car.vz), hit = p => rnd() < dt * p, gnd = car.air < .1;
-      if (gnd && car.slip > 3.2 && v > 7 && !car.off) for (const s of [.8, -.8]) if (hit(26)) { const p = at(car, s, .2, -1.5); spawn(...p, car.vx * .22 + R(1.2), .7 + rnd() * 1.2, car.vz * .22 + R(1.2), { life: 1 + rnd() * .7, s: .7, grow: 3.4, c: '#d9d6d1', k: .75, a: .3, drag: 1.4 }); }
+      if (gnd && car.slip > 3.2 && v > 7 && !car.off) for (const s of [.8, -.8]) if (hit((lite ? 24 : 40) * Math.min(1.5, car.slip / 5))) { const p = at(car, s, .25, -1.6); spawn(...p, car.vx * .3 + R(1.4), .8 + rnd() * 1.6, car.vz * .3 + R(1.4), { life: 1.3 + rnd() * 1.1, s: .8, grow: 4.6, c: '#e4e0da', k: .85, a: .34, drag: 1.5 }); }
       if (gnd && (car.off || wet && v > 22) && v > 8 && hit(wet && !car.off ? 28 : 50)) { const p = at(car, R(.9), .15, -1.6); spawn(...p, car.vx * .35 + R(1.5), 1 + rnd() * 1.6, car.vz * .35 + R(1.5), { life: .7 + rnd() * .7, s: .6, grow: wet ? 2.2 : 3.6, c: wet ? '#c4ccd8' : dust, k: .8, a: wet ? .16 : .42, drag: 1.3, g: 1 }); }
       if (car.hp < 40 && hit(26)) { const p = at(car, R(.3), .8, 1.2); spawn(...p, car.vx * .5 + R(.5), 1.6, car.vz * .5 + R(.5), { life: 1.2, s: .5, grow: 2.6, c: car.hp < 18 ? '#1b1a1a' : '#8c8c8c', a: .5, k: .7, drag: .8 }); if (car.hp < 18) spawn(...p, car.vx * .8, 1.6, car.vz * .8, { life: .35, s: .8, grow: -.8, c: '#ff7a20', k: 3, fl: 1 }); }
       if (car.emp > 0 && hit(30)) { const p = at(car, R(.9), .4 + rnd() * .7, R(2)); spawn(...p, car.vx + R(3), R(3), car.vz + R(3), { life: .14, s: .35, c: '#5fd8ff', k: 7 }); }
@@ -185,7 +185,7 @@ export function makeFx(scene) {
     firework(x, y, z) { const h = ['#ff3a2a', '#ffb52e', '#fff1d8', '#5fb0ff'][Math.floor(rnd() * 4)]; for (let i = 0; i < 120; i++) { const a = rnd() * 6.28, b = Math.acos(R()), v = 26 + rnd() * 8; spawn(x, y, z, Math.sin(b) * Math.cos(a) * v, Math.cos(b) * v, Math.sin(b) * Math.sin(a) * v, { life: 1.3 + rnd() * .7, s: .8, c: i % 4 ? h : '#fff4e0', k: 6, g: 9, drag: 1.2 }); } },
     skid(car) {
       if (!(car.slip > 2.6) || car.air > .1 || car.off || Math.hypot(car.vx, car.vz) < 5) { tracks.delete(car.id); return; } const last = tracks.get(car.id), cur = [.8, -.8].map(s => { const p = at(car, s, .035, -1.42); return p; });
-      const gap = last ? Math.hypot(last[0][0] - cur[0][0], last[0][2] - cur[0][2]) : 0; if (last && gap < .5) return; tracks.set(car.id, cur); if (!last || gap > 6) return; const al = Math.min(.62, car.slip * .07);
+      const gap = last ? Math.hypot(last[0][0] - cur[0][0], last[0][2] - cur[0][2]) : 0; if (last && gap < .5) return; tracks.set(car.id, cur); if (!last || gap > 6) return; const al = Math.min(.5, (car.slip - 2.4) * .09);
       for (const w of [0, 1]) { const o = sh * 12, a = last[w], b = cur[w]; let nx = b[2] - a[2], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) / .13 || 1; nx /= l; nz /= l; sp.set([a[0] - nx, a[1], a[2] - nz, a[0] + nx, a[1], a[2] + nz, b[0] - nx, b[1], b[2] - nz, b[0] + nx, b[1], b[2] + nz], o); for (let i = 0; i < 4; i++) sc.set([.008, .008, .009, al], sh * 16 + i * 4); sh = (sh + 1) % SK; }
       sg.attributes.position.needsUpdate = sg.attributes.color.needsUpdate = true;
     },

@@ -211,11 +211,26 @@ function results() {
 }
 
 /* ---------- cameras ---------- */
-let camV = 0, camA = 0, camR = 0, pace = 1, wasHot = false, wasOut = false; const film = createDrama(scene, fx, rim);
+let camV = 0, camA = 0, camR = 0, pace = 1, wasHot = false, wasOut = false; const film = createDrama(scene, fx, rim); fx.lay = world.lay;
+const eye = { side: 0, up: 0, air: 0, turn: 0, foe: 0 };
+/** The driving camera. Every move of the car has its own framing, and each one eases into the next. */
 function chase(dt, snap) {
-  const c = mine, p = c.vis, T = world.track, v = speed(c), hot = c.boosting, dir = v > 6 && !c.out ? Math.atan2(c.vx, c.vz) : c.h, want = c.h + angDiff(dir, c.h) * (Math.abs(angDiff(dir, c.h)) < 1.6 ? .55 : 0); const yaw0 = camYaw; camYaw += angDiff(want, camYaw) * (snap ? 1 : 1 - Math.exp(-6 * dt)); const pull = snap ? 0 : cl((v - camV) / Math.max(dt, .001), -20, 14); camV = v; camA = snap ? 0 : camA + (pull - camA) * (1 - Math.exp(-5 * dt)); /* the car pulls away under power, comes back under braking */ const sx = Math.sin(camYaw), cz = Math.cos(camYaw), sz = c.titan > 0 ? 1.3 : 1, back = (5.7 + camA * .035 + v * .012 + (hot ? .5 : 0)) * sz;
-  const at = T.locate(p.x - sx * back, p.z - cz * back, c.loc.i), roof = T.inTunnel(at.i) ? at.y + 5.6 : 1e9, y = Math.min(roof, Math.max(p.y + (1.95 - cl((v - 25) / 55, 0, 1) * .6 - (hot ? .15 : 0)) * sz, at.y + 1.15)); camP.x = p.x - sx * back; camP.z = p.z - cz * back; camP.y = snap ? y : camP.y + (y - camP.y) * (1 - Math.exp(-13 * dt)); camL.set(p.x + sx * 6, p.y + 1.05 + c.loc.slope * 4.5, p.z + cz * 6);
-  fov += ((cam.aspect < 1 ? 78 : 62) + (v / 75) ** 1.3 * 23 + (hot ? 12 : 0) - fov) * (snap ? 1 : 1 - Math.exp(-4 * dt)); shake *= Math.exp(-6 * dt); const s = calm ? 0 : shake * .42 + (hot ? .02 : 0) + (v / 75) ** 2 * .016 + (c.off ? .02 : 0), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * (1 - Math.exp(-4 * dt)); cam.position.set(camP.x + j(47), camP.y + j(61), camP.z + j(53)); cam.fov = fov; cam.lookAt(camL); cam.rotateZ(camR + j(39) * .12); // leans into corners
+  const c = mine, p = c.vis, T = world.track, v = speed(c), hot = c.boosting, sz = c.titan > 0 ? 1.3 : 1, fast = cl((v - 25) / 55, 0, 1), E = r => snap ? 1 : 1 - Math.exp(-r * dt), to = (k, x, r) => { eye[k] += (x - eye[k]) * E(r); return eye[k]; };
+  const dir = v > 6 && !c.out ? Math.atan2(c.vx, c.vz) : c.h, slide = angDiff(dir, c.h), want = c.h + slide * (Math.abs(slide) < 1.6 ? c.drifting ? .8 : .55 : 0), yaw0 = camYaw; camYaw += angDiff(want, camYaw) * E(6);
+  const pull = snap ? 0 : cl((v - camV) / Math.max(dt, .001), -20, 14); camV = v; camA = snap ? 0 : camA + (pull - camA) * E(5); // the car pulls away under power, comes back under braking
+  // Look into the coming corner; swing out in a slide to show the car's flank; drop back in the air; make room for a rival alongside.
+  const bend = to('turn', cl(angDiff(T.at(c.s + 14 + v * .45).h, c.loc.h), -.6, .6) * cl(v / 20, 0, 1), 3), drift = to('side', c.drifting ? cl(slide * 2.4, -1.4, 1.4) : 0, 3.5), fly = to('air', c.air > .15 ? 1 : 0, 3), o = race.prey(c, 9), R = Math.sin(camYaw), F = Math.cos(camYaw), by = o ? (o.vis.x - p.x) * F - (o.vis.z - p.z) * R : 0, foe = to('foe', o && Math.abs(by) > 1.5 ? cl(by, -5, 5) * .2 : 0, 2.5);
+  const back = (4.9 + camA * .035 + v * .011 + (hot ? .5 : 0) + fly * 1.4 + Math.abs(foe) * .9 + Math.abs(drift) * .35) * sz, high = (2.3 - fast * .55 - (hot ? .12 : 0) - Math.abs(drift) * .3 - fly * .5) * sz, off = drift * 1.1 + foe * .6 - bend * 1.1;
+  let x = p.x - R * back + F * off, z = p.z - F * back - R * off, at = T.locate(x, z, c.loc.i); const edge = T.wall - .7; if (Math.abs(at.lat) > edge) { at = T.at(at.s, cl(at.lat, -edge, edge)); x = at.x; z = at.z; } // never outside the barrier
+  const roof = T.inTunnel(at.i) ? at.y + 5.4 : 1e9, y = Math.min(roof, Math.max(p.y + high, at.y + 1)); camP.x = x; camP.z = z; camP.y = snap ? y : camP.y + (y - camP.y) * E(fly > .3 ? 5 : 12);
+  const la = camYaw + bend * .3; camL.set(p.x + Math.sin(la) * 6 + F * foe, p.y + 1.02 + c.loc.slope * 4.5 - fly * .35, p.z + Math.cos(la) * 6 - R * foe);
+  fov += ((cam.aspect < 1 ? 76 : 57) + (v / 75) ** 1.3 * 25 + (hot ? 12 : 0) + Math.abs(foe) * 4 + Math.abs(drift) * 3 - fov) * E(4); shake *= Math.exp(-6 * dt);
+  const s = calm ? 0 : shake * .42 + (hot ? .02 : 0) + (v / 75) ** 2 * .016 + (c.off ? .02 : 0), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * E(4);
+  let tilt = camR; cam.position.set(camP.x + j(47), camP.y + j(61), camP.z + j(53)); cam.fov = fov;
+  if (pre > 0) { // countdown: sweep from the nose, low past the flank, to the driving position
+    const q = ease(cl(1 - pre / 2.95, 0, 1)), a = c.h + Math.PI + (1 - q) * 2.55 * (c.slot % 2 ? 1 : -1), r = mix(4.6, back, q); at = T.locate(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, c.loc.i); cam.position.set(p.x + Math.sin(a) * r, p.y + mix(.75, high, q), p.z + Math.cos(a) * r); cam.fov = mix(44, fov, q); camL.lerp(look3.set(p.x, p.y + .62, p.z), (1 - q) ** .6); tilt = 0;
+  }
+  cam.lookAt(camL); cam.rotateZ(tilt + j(39) * .12); // leans into corners
 }
 /** Your own wreck, filmed from low by the roadside while the car is rebuilt. */
 function wreckCam() {

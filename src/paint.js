@@ -5,9 +5,18 @@ const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, b
 export const LIGHT = { ...KEEP, blendDst: THREE.OneFactor }, SHADE = { ...KEEP, blendDst: THREE.OneMinusSrcAlphaFactor };
 export const time = { value: 0 };
 const C = c => new THREE.Color(c), DENTS = 6;
+const art = new Map(); /** Race graphics for a car's flanks: number roundel, sponsors, pinstripe. White = paint-contrast ink, alpha = where. */
+function livery(cfg) {
+  const p = C(cfg.paint), dark = p.r * .3 + p.g * .59 + p.b * .11 < .3, no = 1 + [...cfg.name + cfg.body].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 98, 7), key = no + '|' + dark + '|' + cfg.accent; if (art.has(key)) return art.get(key);
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d'), F = s => `italic 700 ${s}px "Barlow Condensed",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; const ink = dark ? '#eef0ee' : '#121316';
+  x.fillStyle = cfg.accent; for (const [y, h] of [[206, 14], [226, 5]]) x.fillRect(150, y, 724, h);
+  x.fillStyle = '#f2f2ee'; x.beginPath(); x.arc(512, 112, 70, 0, 7); x.fill(); x.strokeStyle = '#111'; x.lineWidth = 5; x.stroke(); x.fillStyle = '#111'; x.font = F(100); x.fillText(no, 506, 118);
+  x.fillStyle = ink; x.font = F(46); x.fillText('REDLINE', 330, 92); x.fillText('VOLTA', 690, 92); x.font = F(28); x.fillText('APEX TYRES', 330, 138); x.fillText('OCTANE 98', 690, 138);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (art.size > 24) { const [k, o] = art.entries().next().value; o.dispose(); art.delete(k); } art.set(key, t); return t;
+}
 
 const LIB = `
-uniform float uT; uniform vec3 uC,uA; uniform mat3 normalMatrix; varying vec3 vP,vO; varying float vDent;
+uniform float uT,uSideK; uniform sampler2D uSide; uniform vec3 uC,uA; uniform mat3 normalMatrix; varying vec3 vP,vO; varying float vDent;
 float h1(vec3 p){ p=fract(p*vec3(.1031,.11369,.13787)); p+=dot(p,p.yzx+19.19); return fract((p.x+p.y)*p.z); }
 vec3 h3(vec3 p){ return vec3(h1(p),h1(p+17.1),h1(p+41.7)); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -46,7 +55,7 @@ const F = {
 };
 
 /** Uniforms shared by every material on one car: colours plus up to six dents (position, depth). */
-export const carUniforms = cfg => ({ uT: time, uC: { value: C(cfg.paint) }, uA: { value: C(cfg.accent) }, uGhost: { value: 0 }, uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
+export const carUniforms = (cfg, side = false) => ({ uSide: { value: side ? livery(cfg) : null }, uSideK: { value: side ? 1 : 0 }, uT: time, uC: { value: C(cfg.paint) }, uA: { value: C(cfg.accent) }, uGhost: { value: 0 }, uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
 const VERT = `uniform vec4 uDent[${DENTS}]; varying vec3 vP,vO; varying float vDent; float dn(vec3 p){ return sin(p.x*9.+p.y*5.)*sin(p.y*11.+p.z*4.)*sin(p.z*8.-p.x*6.); }\n`;
 const DENT = `vP=position; vO=normal; vDent=0.; for(int i=0;i<${DENTS};i++){ vec4 d=uDent[i]; if(d.w>0.){ float w=smoothstep(1.25,.0,distance(position,d.xyz)); transformed-=normalize(d.xyz*vec3(1.,.25,1.))*d.w*w*(.85+.4*dn(position)); transformed.y-=d.w*w*.18; vDent+=w*d.w; } }`;
 
@@ -57,6 +66,8 @@ export function dress(mat, u, finish = -1) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGhost;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(uGhost>0.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)<2.) discard;'); if (!painted) return;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LIB)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 P=vP,O=normalize(vO),c=diffuseColor.rgb,e=vec3(0.),b=vec3(0.); float r=roughness,m=metalness,coat=1.,fr=clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.,1.),fd=smoothstep(.03,.004,length(fwidth(P)));\n${code}
+        ${finish >= 0 && finish < 4 ? `c*=1.+(h1(floor(P*260.))-.5)*.5*fd; if(uSideK>.5){ vec4 dc=texture2D(uSide,vec2(.5-P.z*sign(P.x)/3.7,(P.y-.2)/.82)); float dk=dc.a*smoothstep(.5,.72,abs(O.x))*step(.2,P.y)*step(P.y,1.02)*step(abs(P.z),1.85); c=mix(c,dc.rgb,dk); m=mix(m,.05,dk); r=mix(r,.35,dk); }` : ''}
+        ${finish !== 5 ? 'c=mix(c,vec3(.075,.062,.05),smoothstep(.62,.16,P.y)*smoothstep(.3,.7,fb(P*vec3(5.,9.,5.)))*.55);' : ''}
         { float s=smoothstep(.02,.16,vDent*(.45+1.1*fb(P*13.))); float bare=smoothstep(.16,.34,vDent*(.3+1.3*fb(P*vec3(22.,40.,9.)))); c=mix(c,c*.5+.01,s*.5); e*=1.-s*.7; c=mix(c,vec3(.34,.33,.32),bare); r=mix(r,.55,s); m=mix(m,.8,bare); coat*=1.-s*.8; b+=(vec3(fb(P*8.),fb(P*8.+5.),fb(P*8.+9.))-.5)*s*1.5; }
         diffuseColor.rgb=c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=r;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=m;')

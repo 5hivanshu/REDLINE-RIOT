@@ -13,7 +13,7 @@ export function createDrama(scene, fx, lamp) {
   const domes = pool(6, new THREE.SphereGeometry(1, 28, 14), 'float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),4.5); gl_FragColor=vec4(uC*f*uK*smoothstep(1.,6.,vD),1.);');
   const beams = pool(4, new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, .5, 0), 'float f=pow(abs(dot(normalize(vN),normalize(vV))),2.)*pow(1.-vU.y,1.6); gl_FragColor=vec4(uC*f*uK*smoothstep(3.,11.,vD),1.);');
   const pools = pool(5, new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), 'float d=length(vU-.5)*2.; gl_FragColor=vec4(uC*pow(max(0.,1.-d),2.)*uK,1.);');
-  const grow = (p, x, y, z, color, o) => { const e = p.next(); Object.assign(e, { t: o.d, d: o.d, from: 1, to: 1, h: 0, k: 1, car: null, y: 0, ...o }); e.m.position.set(x, y, z); e.m.material.uniforms.uC.value.set(color); e.m.visible = true; };
+  const grow = (p, x, y, z, color, o) => { const e = p.next(); Object.assign(e, { t: o.d, d: o.d, from: 1, to: 1, h: 0, k: 1, car: null, y: 0, ...o }); e.m.position.set(x, y, z); if (p === pools) fx.lay?.(e.m); e.m.material.uniforms.uC.value.set(color); e.m.visible = true; };
   const dome = (x, y, z, c, r, d = .6, o) => grow(domes, x, y + .4, z, c, { from: .5, to: r, d, k: 1.1, ...o }), pillar = (x, y, z, c, r = 1.6, h = 26, d = .7, car = null) => grow(beams, x, y, z, c, { from: r, to: r * .25, h, d, k: 2.4, car }), glow = (x, y, z, c, r, d, o) => grow(pools, x, y + .12, z, c, { from: r * .7, to: r, d, k: 1.1, ...o });
 
   // Air: a box of dust that stays put in the world, drawn as long as the camera moves during one film exposure.
