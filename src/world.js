@@ -9,6 +9,7 @@ import { ARENAS } from './arenas.js';
 import { LIGHT, SHADE, time } from './paint.js';
 import { std, C } from './cars.js';
 import { lite } from './tier.js';
+import { festivalSite, buildFestival } from './festival.js';
 
 const { sin, cos, PI, abs, min, max, floor, hypot, atan, atan2, sign } = Math, sst = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, V3 = (...a) => new THREE.Vector3(...a), base = import.meta.env.BASE_URL;
 let seed = 1; const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // same scenery for everyone
@@ -17,10 +18,10 @@ export const SUN = V3(0, 1, 0);
 
 // ground/rock/verge/road are texture sets. haze matches the sky at the horizon.
 const LOOK = {
-  coast: { sky: 'kloppenheim_06_puresky', su: .606, gain: .85, az: 1.05, el: 14, sun: ['#ffb876', 8], hemi: ['#a9bfe8', '#9a7a55', 1.5], haze: '#b89f98', fog: .0008, exp: 1.17, env: 1.2, glow: [1.05, .5, .2], air: [.0009, .012, 6], sh: [0.934, 0.984, 1.077], hi: [1.07, 1, .9], sat: 1.14, shaft: .2, ground: 'rocky_terrain_02', tG: '#86a050', rock: 'rock_face_03', tR: '#d8d2c8', verge: 'rocky_terrain_02', tV: '#83a04c', road: 'asphalt_pit_lane', tD: '#b9b09a', wet: .36, trees: ['oak', 'pine', 'bush'], n: 1000, stand: 1 },
-  canyon: { sky: 'belfast_sunset_puresky', su: .63, gain: 1, az: .95, el: 13, sun: ['#ff9d55', 11], hemi: ['#a79ad6', '#a8582f', 1.45], haze: '#a98290', fog: .001, exp: 1.13, env: 1.15, glow: [2.1, .78, .28], air: [.0013, .009, 8], sh: [0.962, 0.962, 1.077], hi: [1.08, .99, .9], sat: 1.12, shaft: .45, ground: 'red_sand', tG: '#ffb48a', rock: 'cliff_side', tR: '#ffb088', verge: 'gravelly_sand', tV: '#f0b48e', road: 'asphalt_pit_lane', tD: '#c08058', wet: 0, trees: ['quiver'], n: 130, stand: 1 },
-  frost: { sky: 'rosendal_park_sunset_puresky', su: .6, gain: .8, az: 1.2, el: 12, sun: ['#ffa27c', 8.5], hemi: ['#8ea6ea', '#b9accf', 1.25], haze: '#a9a2c6', fog: .001, exp: 0.99, env: 1.05, glow: [1.7, .72, .5], air: [.0013, .01, 10], sh: [0.934, 0.972, 1.088], hi: [1.06, 1, .95], sat: 1.12, shaft: .4, ground: 'snow_02', tG: '#f1f5fc', rock: 'rock_face_04', tR: '#9aa2b0', verge: 'snow_02', tV: '#e9eff8', road: 'asphalt_pit_lane', tD: '#e4ebf5', wet: .3, trees: ['pine', 'pine2'], n: 900, stand: 1 },
-  harbor: { sky: 'qwantani_dusk_2_puresky', su: .595, gain: .34, az: .6, el: 34, sun: ['#9db8ff', 1.3], hemi: ['#5a6cb8', '#6a4458', .55], haze: '#1c2144', fog: .0016, exp: 1.17, env: 1.35, glow: [0, 0, 0], air: [.0022, .02, 3], sh: [0.945, 0.972, 1.099], hi: [1.06, 1, .96], sat: 1.16, shaft: 0, ground: 'concrete_floor_worn_001', tG: '#8a8c94', rock: 'concrete_wall_008', tR: '#8a8c94', verge: 'concrete_floor_worn_001', tV: '#9a9ca4', road: 'asphalt_pit_lane', tD: '#6a6c74', wet: 1, trees: [], n: 0, stand: 1, night: true },
+  coast: { sky: 'kloppenheim_06_puresky', su: .606, gain: .85, az: 1.05, el: 14, sun: ['#ffb876', 8], hemi: ['#a9bfe8', '#9a7a55', 1.5], haze: '#a9aeb8', fog: .0008, exp: 1.17, env: 1.2, glow: [1.05, .5, .2], air: [.0009, .012, 6], sh: [0.945, 0.99, 1.07], hi: [1.06, 1, .92], sat: 1.32, shaft: .2, ground: 'rocky_terrain_02', tG: '#6f9c3a', rock: 'rock_face_03', tR: '#d8d2c8', verge: 'rocky_terrain_02', tV: '#6f9c3a', road: 'asphalt_pit_lane', tD: '#b9b09a', wet: .36, trees: ['oak', 'pine', 'bush'], n: 1000, stand: 1 },
+  canyon: { sky: 'belfast_sunset_puresky', su: .63, gain: 1, az: .95, el: 13, sun: ['#ff9d55', 11], hemi: ['#a79ad6', '#a8582f', 1.45], haze: '#a98290', fog: .001, exp: 1.13, env: 1.15, glow: [2.1, .78, .28], air: [.0013, .009, 8], sh: [0.962, 0.962, 1.077], hi: [1.08, .99, .9], sat: 1.26, shaft: .45, ground: 'red_sand', tG: '#ffb48a', rock: 'cliff_side', tR: '#ffb088', verge: 'gravelly_sand', tV: '#f0b48e', road: 'asphalt_pit_lane', tD: '#c08058', wet: 0, trees: ['quiver'], n: 130, stand: 1 },
+  frost: { sky: 'rosendal_park_sunset_puresky', su: .6, gain: .8, az: 1.2, el: 12, sun: ['#ffa27c', 8.5], hemi: ['#8ea6ea', '#b9accf', 1.25], haze: '#a9a2c6', fog: .001, exp: 0.99, env: 1.05, glow: [1.7, .72, .5], air: [.0013, .01, 10], sh: [0.934, 0.972, 1.088], hi: [1.06, 1, .95], sat: 1.24, shaft: .4, ground: 'snow_02', tG: '#f1f5fc', rock: 'rock_face_04', tR: '#9aa2b0', verge: 'snow_02', tV: '#e9eff8', road: 'asphalt_pit_lane', tD: '#e4ebf5', wet: .3, trees: ['pine', 'pine2'], n: 900, stand: 1 },
+  harbor: { sky: 'qwantani_dusk_2_puresky', su: .595, gain: .34, az: .6, el: 34, sun: ['#9db8ff', 1.3], hemi: ['#5a6cb8', '#6a4458', .55], haze: '#1c2144', fog: .0016, exp: 1.17, env: 1.35, glow: [0, 0, 0], air: [.0022, .02, 3], sh: [0.945, 0.972, 1.099], hi: [1.06, 1, .96], sat: 1.24, shaft: 0, ground: 'concrete_floor_worn_001', tG: '#8a8c94', rock: 'concrete_wall_008', tR: '#8a8c94', verge: 'concrete_floor_worn_001', tV: '#9a9ca4', road: 'asphalt_pit_lane', tD: '#6a6c74', wet: 1, trees: [], n: 0, stand: 1, night: true },
 };
 
 /* ---------- noise ---------- */
@@ -79,7 +80,7 @@ const land = {
 
 const shX = new THREE.Vector3(), shY = new THREE.Vector3();
 export function createWorld(scene, renderer, quality) {
-  uN.value = bakeNoise(); let G = null, anim = [], T, lamps = [], cells = [], dyn = {}, L = null, cube = null, sky = null, pmrem = null, carRt = null, current = '';
+  uN.value = bakeNoise(); let G = null, arches = [], anim = [], T, lamps = [], cells = [], dyn = {}, L = null, cube = null, sky = null, pmrem = null, carRt = null, current = '';
   const D = new THREE.Object3D(), col = new THREE.Color(), dens = [.35, .75, 1][quality];
   scene.fog = new THREE.FogExp2('#fff', .001); const hemi = new THREE.HemisphereLight('#fff', '#fff', 1), sun = new THREE.DirectionalLight('#fff', 1); sun.castShadow = quality > 0; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); const sc = sun.shadow.camera, SB = lite ? 36 : 62; sc.left = sc.bottom = -SB; sc.right = sc.top = SB; sc.near = 10; sc.far = 640; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(hemi, sun, sun.target);
   const add = (g, m, o = {}) => { const x = new THREE.Mesh(g, m); x.receiveShadow = o.rs ?? true; x.castShadow = !!o.cs; if (o.p) x.position.set(...o.p); if (o.r) x.rotation.set(...o.r); (o.to || G).add(x); return x; };
@@ -209,7 +210,7 @@ export function createWorld(scene, renderer, quality) {
     await startArea(id, WALL, HALF, conc); if (G !== G0) return T;
 
     /* plants and rocks */
-    const free = (x, z, m) => { const q = T.locate(x, z), d = hypot(q.cx - x, q.cz - z); return d > WALL + m && !(abs(x) < 58 && abs(z) < 132) && !bridge(q.i) ? d : 0; }, slope = (x, z) => hypot(hAt(x + 3, z) - hAt(x - 3, z), hAt(x, z + 3) - hAt(x, z - 3)) / 6;
+    const free = (x, z, m) => { const q = T.locate(x, z), d = hypot(q.cx - x, q.cz - z); return d > WALL + m && !(abs(x) < 58 && abs(z) < 132) && !bridge(q.i) && !(site && hypot(x - site.x, z - site.z) < site.r) ? d : 0; }, slope = (x, z) => hypot(hAt(x + 3, z) - hAt(x - 3, z), hAt(x, z + 3) - hAt(x, z - 3)) / 6; let site = null; site = festivalSite(T, hAt, (x, z, m) => id === 'harbor' && x < 0 ? 0 : free(x, z, m), slope); // the docks belong to the cranes
     const scatter = (n, f, near) => { const o = []; for (let t = 0; t < n * 12 && o.length < n; t++) { let x, z; if (near) { const i = floor(random() * N), l = (WALL + near[0] + random() ** 1.6 * near[1]) * (random() < .5 ? 1 : -1); x = X[i] - TZ[i] * l; z = Z[i] + TX[i] * l; } else { x = CX + (random() - .5) * (SZ - 60); z = CZ + (random() - .5) * (SZ - 60); } const y = hAt(x, z), r = f(x, y, z); if (r) o.push({ x, y, z, ...r }); } return o; };
     if (L.trees.length) {
       const hts = { oak: 13, pine: 17, pine2: 21, bush: 3.4, quiver: 5.5 }, minY = id === 'coast' ? 3.4 : -5; const all = [...scatter(floor(L.n * dens * .62), (x, y, z) => y > minY && y < 130 && slope(x, z) < .65 && free(x, z, 5) && { ry: random() * 6.28 }, [6, 70]), ...scatter(floor(L.n * dens * .5), (x, y, z) => y > minY && y < 150 && slope(x, z) < .7 && free(x, z, 30) && { ry: random() * 6.28 })];
@@ -251,6 +252,7 @@ export function createWorld(scene, renderer, quality) {
       dyn = { cone: mk(cone, cm, 60), barrel: mk(b2, bm, 30), tyre: mk(t2, tym, 40) };
     }
 
+    { const s = site; site = null; arches = buildFestival({ T, id, bridge, night: L.night, site: s, add, inst, anim, patch, hAt, free, random, canvas, font: FONT, dens }); }
     scene.add(G); if (lite) lighten(road); capture(); return T;
   }
 
@@ -348,7 +350,7 @@ export function createWorld(scene, renderer, quality) {
   return {
     /** Tilt a flat glow to match the road under it, or a banked corner cuts it in half. */
     lay(m) { const q = T.locate(m.position.x, m.position.z); m.quaternion.setFromUnitVectors(tgt.set(0, 1, 0), shY.set(q.tz * q.bank - q.slope * q.tx, 1, -q.tx * q.bank - q.slope * q.tz).normalize()); },
-    load, update, sun, get track() { return T; }, get id() { return current; }, get night() { return !!L?.night; }, get look() { return L; },
+    load, update, sun, get track() { return T; }, get arches() { return arches; }, get id() { return current; }, get night() { return !!L?.night; }, get look() { return L; },
     lights(n) { lamps.forEach((m, i) => m.material.color.set(n === 4 ? '#2dff6a' : i < n ? '#ff2018' : '#1a0506').multiplyScalar(n === 4 || i < n ? 6 : 1)); },
     /** Draw loose props where the physics left them. */
     props(list) { const n = {}; for (const p of list) { const m = dyn[p.k]; if (!m) continue; const i = n[p.k] = (n[p.k] ?? -1) + 1, t = p.body.translation(), r = p.body.rotation(); D.position.set(t.x, t.y, t.z); D.quaternion.set(r.x, r.y, r.z, r.w); D.scale.setScalar(1); D.updateMatrix(); m.setMatrixAt(i, D.matrix); } for (const k in dyn) { dyn[k].count = (n[k] ?? -1) + 1; dyn[k].instanceMatrix.needsUpdate = true; } },

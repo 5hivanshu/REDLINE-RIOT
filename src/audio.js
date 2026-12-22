@@ -87,15 +87,25 @@ export const sfx = (k, v = 1) => {
     slow: () => { sweep('lowpass', 1800, 90, 1.2, .02, 1.1, .9); tone('sine', 88, 26, 1.3, .8, undefined, world); }, power: () => { tone('sine', 150, 34, .7, .75, undefined, world); sweep('bandpass', 500, 4200, 1.4, .12, .35, .55); },
     missile: () => { hiss('bandpass', 1200, .9, .5); tone('sawtooth', 160, 900, .5, .1); },
     shock: () => { tone('sine', 70, 28, .9, .9); hiss('lowpass', 500, .6, .6); }, emp: () => { tone('square', 1800, 60, .5, .12); hiss('highpass', 4000, .3, .25); }, shield: () => { for (const f of [330, 495, 660]) tone('sine', f, f * 1.02, .5, .12); }, warp: () => { tone('sine', 200, 2400, .35, .2); hiss('highpass', 2500, .5, .3); }, surge: () => { tone('sawtooth', 120, 700, .5, .14); hiss('lowpass', 1800, .7, .45); }, heal: () => [523, 784, 1047].forEach((f, i) => tone('sine', f, f, .25, .14, ac.currentTime + i * .07)),
+    bank: () => [784, 1175, 1568].forEach((f, i) => tone('triangle', f, f, .22, .1 + v * .06, ac.currentTime + i * .07)), cheer: () => { sweep('bandpass', 700, 1500, .7, .25, 1.6, .28); sweep('bandpass', 1900, 1300, .9, .35, 1.4, .12); },
     drop: () => tone('sine', 700, 220, .25, .2), click: () => tone('triangle', 900, 1300, .05, .08), win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone('sawtooth', f, f, .3, .12, ac.currentTime + i * .1)),
   }; S[k]?.();
 };
 // Phonk: 140bpm, minor cowbell riff over a gliding 808.
 const BELL = [0, , , 0, , , 3, , 0, , , -2, , , -5, , 0, , , 0, , , 3, , 7, , 5, , 3, , -2, ,], BASS = [0, , , , , , 0, , , , , , 3, , , , -4, , , , , , -4, , , , -5, , , , , ,], KICK = [1, , , , , , 1, , , , 1, , , , , , 1, , , 1, , , , , , , 1, , , , 1, ,];
+// Festival radio for the daylight arenas: bright 124 bpm house over four warm chords. Neon Harbor keeps the phonk.
+const ROOT = [5, 0, 7, 9], TRIAD = [[0, 4, 7, 11], [0, 4, 7, 14], [0, 4, 7, 9], [0, 3, 7, 10]], STAB = [1, , , 1, , , 1, , , , 1, , , 1, , ,], TUNE = [7, , 4, , 2, , 4, 7, , , 9, , 7, , 4, ,]; let phonk = true; export const station = night => { phonk = !!night; };
+function house(t, i, bar) {
+  const r = ROOT[bar], hz = n => 130.81 * 2 ** (n / 12), k = i % 16, up = Math.floor(step / 128) % 2;
+  if (k % 4 === 0) tone('sine', 150, 46, .2, .8, t, music); if (k % 8 === 4) hiss('bandpass', 1500, .14, .5, t, music); if (k % 4 === 2) hiss('highpass', 9000, .06, .3, t, music); else if (k % 2) hiss('highpass', 10000, .025, .1, t, music);
+  if (k % 4 === 2) tone('triangle', hz(r - 12), hz(r - 12), .2, .5, t, music); if (STAB[k]) for (const n of TRIAD[bar]) { tone('triangle', hz(r + n + 12), hz(r + n + 12), .24, .16, t, music); tone('sawtooth', hz(r + n + 12) * 1.004, hz(r + n + 12) * 1.004, .12, .03, t, music); }
+  if (up && TUNE[k] !== undefined) tone('triangle', hz(TUNE[k] + 36), hz(TUNE[k] + 36), .3, .13, t, music);
+}
 function sched() {
   if (!on || document.hidden) { next = 0; return; } if (!next || next < ac.currentTime) next = ac.currentTime + .05;
   while (next < ac.currentTime + .2) {
-    const i = step % 32, bar = Math.floor(step / 32) % 4, t = next, hz = n => 370 * 2 ** (n / 12);
+    const i = step % 32, bar = Math.floor(step / (phonk ? 32 : 16)) % 4, t = next, hz = n => 370 * 2 ** (n / 12);
+    if (!phonk) { house(t, i, bar); next += 60 / 124 / 4; step++; continue; }
     if (BELL[i] !== undefined && bar !== 3) for (const r of [1, 1.48]) tone('square', hz(BELL[i]) * r, hz(BELL[i]) * r * .995, .16, .16, t, music);
     if (BASS[i] !== undefined) { tone('sine', 46 * 2 ** (BASS[i] / 12) * 1.6, 46 * 2 ** (BASS[i] / 12), .5, .75, t, music); tone('triangle', 92 * 2 ** (BASS[i] / 12), 92 * 2 ** (BASS[i] / 12), .3, .22, t, music); }
     if (KICK[i]) tone('sine', 170, 42, .17, .9, t, music); if (i % 16 === 8) { hiss('bandpass', 1700, .16, .7, t, music); tone('triangle', 240, 140, .1, .3, t, music); } if (i % 2 === 0) hiss('highpass', 8000, .035, i % 4 ? .16 : .26, t, music);

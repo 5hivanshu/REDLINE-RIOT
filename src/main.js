@@ -20,6 +20,7 @@ import { createNet } from './net.js';
 import { CREDITS } from './credits.js';
 import { VOICES } from './voices.js';
 import * as au from './audio.js';
+import { createFlow } from './flow.js';
 
 const $ = s => document.querySelector(s), el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: settings just don't persist */ } } };
@@ -110,11 +111,17 @@ async function start(roster, a) {
   if (net.role) net.ready(); else go();
 }
 function go() {
-  if (!race || state !== 'load') return; state = 'race'; busy = false; veil(false); pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); drawSkills();
+  if (!race || state !== 'load') return; state = 'race'; busy = false; veil(false); pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
 }
 function toMenu() { film.reset(); pace = 1; start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
 function quit() { if (net.role) net.leave(); toMenu(); msg(''); }
 
+const flow = createFlow(), nf = n => Math.round(n).toLocaleString('en-US'); let won = 0, wonT = 0;
+/** The running skill chain, or the points just banked. */
+function drawFlow(dt) {
+  const got = flow.tick(dt, mine, race.cars, world.track.wrap, race.live && !mine.finish); if (got) { won = got; wonT = 1.5; au.sfx('bank', Math.min(1, got / 4000)); } wonT -= dt; const e = $('#flow'), on = flow.pts > 25; e.hidden = !on && wonT <= 0; e.classList.toggle('won', !on); if (e.hidden) return;
+  e.children[0].textContent = on ? flow.name : 'Banked'; e.children[1].textContent = on ? nf(flow.pts) : `+${nf(won)}`; e.children[2].textContent = on ? `×${flow.mult}` : ''; e.children[3].style.transform = `scaleX(${on ? cl(flow.t / 2.6, 0, 1) : 0})`;
+}
 const ORD = ['st', 'nd', 'rd', 'th', 'th', 'th'];
 function pop(t, k = '') { const p = el('div', { className: k, textContent: t }); $('#pops').append(p); setTimeout(() => p.remove(), 1700); while ($('#pops').children.length > 3) $('#pops').firstChild.remove(); return p; }
 /** Slow motion only when nobody else is waiting for you. */
@@ -125,18 +132,18 @@ const EFK = { shock: ['blow', 1.1, .3], emp: ['thunder', .3, 1.2, 1], repair: ['
 const SOUND = { surge: 'surge', missile: 'missile', shield: 'shield', shock: 'shock', oil: 'drop', grapple: 'pad', ghost: 'warp', repair: 'heal', leap: 'pad', emp: 'emp', warp: 'warp', rail: 'shield', titan: 'shock', well: 'emp', blaze: 'surge' };
 function onEmit(k, c, d) {
   if (!mine) return; const me = c === mine, dist = Math.hypot(c.x - mine.x, c.z - mine.z), near = dist < 75, loud = cl(1 - dist / 75, 0, 1), far = cl(1 - dist / 260, 0, 1) ** 1.5, v = views.get(c.id), kick = a => { shake = Math.max(shake, a); };
-  if (k === 'crash') { if (me && d.a > 17 && !c.out) film.ripple(c.x, c.y, c.z, .02, .35); v?.dent(d.d, d.a); if (near) { fx.debris(c, d.d, Math.min(16, 3 + d.a * .5)); au.sfx('crash', Math.min(1, d.a / 24) * loud); if (d.a > 17) au.sfx('glass'); } if (me) kick(Math.min(.8, d.a / 28)); }
-  else if (k === 'wreck') { film.blast(c.x, c.y, c.z, me ? 1 : near ? loud : 0, c); if (me) slowmo(.3, .9); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) { kick(1); pop('Wrecked. Rebuilding', 'bad'); } } else if (k === 'boom') { film.blast(c.x, c.y, c.z, me ? 1 : near ? loud : 0, c); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) kick(.8); }
+  if (k === 'crash') { if (me && d.a > 12 && flow.drop() > 60) pop('Chain lost', 'bad'); if (me && d.a > 17 && !c.out) film.ripple(c.x, c.y, c.z, .02, .35); v?.dent(d.d, d.a); if (near) { fx.debris(c, d.d, Math.min(16, 3 + d.a * .5)); au.sfx('crash', Math.min(1, d.a / 24) * loud); if (d.a > 17) au.sfx('glass'); } if (me) kick(Math.min(.8, d.a / 28)); }
+  else if (k === 'wreck') { if (me) flow.drop(); film.blast(c.x, c.y, c.z, me ? 1 : near ? loud : 0, c); if (me) slowmo(.3, .9); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) { kick(1); pop('Wrecked. Rebuilding', 'bad'); } } else if (k === 'boom') { film.blast(c.x, c.y, c.z, me ? 1 : near ? loud : 0, c); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) kick(.8); }
   else if (k === 'fixed') v?.repair(); else if (k === 'reset') { fx.ring(c.x, c.y, c.z, '#cfe6ff', 4, .4); }
-  else if (k === 'land') { v?.land(d.t); if (near && d.t > .5) { fx.puff(c.x, c.y, c.z, DUST[world.id]); au.sfx('land'); } if (me) { kick(Math.min(.5, d.t * .4)); if (d.t > 1) pop(`${d.t.toFixed(1)} s of air`, 'good'); } }
+  else if (k === 'land') { v?.land(d.t); if (near && d.t > .5) { fx.puff(c.x, c.y, c.z, DUST[world.id]); au.sfx('land'); } if (me) { kick(Math.min(.5, d.t * .4)); if (d.t > .6 && race.live && !mine.finish) flow.add('Big air', d.t * 320); } }
   else if (k === 'pad' && me) { au.sfx('pad'); kick(.12); } else if (k === 'orb') { fx.ring(d.x, d.y + 1, d.z, '#ffb43a', 3, .4); fx.sparks(d.x, d.y + 1, d.z, 16, '#ffb43a', 7); if (me) au.sfx('box'); }
   else if (k === 'pick' && me) { au.sfx('click'); drawSkills(); } else if (k === 'blocked') { fx.ring(c.x, c.y + .4, c.z, '#3fa9ff', 5, .4); if (me) { au.sfx('shield'); pop('Blocked', 'good'); } }
-  else if (k === 'slam') { if (near) au.sfx('surge'); } else if (k === 'slammed') { efk.play('hit', (c.x + d.x) / 2, c.y + .8, (c.z + d.z) / 2, { s: .5 }); fx.sparks((c.x + d.x) / 2, c.y + .7, (c.z + d.z) / 2, 40, '#ffc060', 13); if (d === mine) { kick(.45); pop(`Slammed ${c.cfg.name}`, 'good'); } if (me) { kick(.8); pop(`${d.cfg.name} slammed you`, 'bad'); } }
-  else if (k === 'down') { if (me) { slowmo(.35, .6); pop(`Takedown! ${d.cfg.name} is out. Nitro full`, 'good'); au.sfx('heal'); au.say('Takedown'); } else if (d === mine) pop(`${c.cfg.name} took you down`, 'bad'); }
+  else if (k === 'slam') { if (near) au.sfx('surge'); } else if (k === 'slammed') { efk.play('hit', (c.x + d.x) / 2, c.y + .8, (c.z + d.z) / 2, { s: .5 }); fx.sparks((c.x + d.x) / 2, c.y + .7, (c.z + d.z) / 2, 40, '#ffc060', 13); if (d === mine) { flow.add('Slam', 250); kick(.45); pop(`Slammed ${c.cfg.name}`, 'good'); } if (me) { kick(.8); pop(`${d.cfg.name} slammed you`, 'bad'); } }
+  else if (k === 'down') { if (me) { flow.add('Takedown', 600); slowmo(.35, .6); pop(`Takedown! ${d.cfg.name} is out. Nitro full`, 'good'); au.sfx('heal'); au.say('Takedown'); } else if (d === mine) pop(`${c.cfg.name} took you down`, 'bad'); }
   else if (k === 'can') { fx.ring(d.x, d.y + .6, d.z, '#ff4a2a', 2.6, .35); if (me) { au.sfx('box'); pop('Petrol: nitro refilled', 'good'); } }
   else if (k === 'zone') { if (me) { au.sfx('spin'); pop({ ice: 'Black ice!', water: 'Aquaplaning!', sand: 'Deep sand!' }[d], 'bad'); } } else if (k === 'gust') pop('Crosswind!', 'bad'); else if (k === 'zapped') { if (near) film.bolt(c.x, c.loc.y, c.z, '#7fe4ff'); if (me) { au.sfx('emp'); pop(`Engine cut by ${d.cfg.name}`, 'bad'); } } else if (k === 'slip') { if (me) { au.sfx('spin'); pop('Oil!', 'bad'); } } else if (k === 'warp') fx.sparks(c.x, c.y + 1, c.z, 30, '#b98cff', 12);
   else if (k === 'skill') { const s = SKILLS[d.k]; if (near) au.sfx(SOUND[d.k]); if (dist < 160) film.skill(c, d.k, s.c, me, d.sig); if (me) { au.sfx('power'); kick(d.k === 'titan' ? .7 : d.sig ? .4 : .22); fov += d.sig ? 9 : 5; } fx.ring(c.x, c.y, c.z, s.c, d.k === 'shock' ? 26 : 5, d.k === 'shock' ? .7 : .45); if (d.k === 'shock') { fx.puff(c.x, c.y, c.z, DUST[world.id], 30); if (dist < 30) kick(.5); } if (d.k === 'repair') v?.repair(); const e = EFK[d.k]; if (e && dist < 120) efk.play(e[0], c.x, c.y + e[2], c.z, { s: e[1], car: e[3] && c, y: e[2] }); if (me) { drawSkills(); const e = pop(d.sig ? c.st.abn : s.n, d.sig ? 'sig' : 'good'); e.style.setProperty('--c', s.c); } }
-  else if (k === 'finish') { fx.confetti(c.x, c.y + 3, c.z, me ? 260 : 60); if (me) { const r = race.rank().indexOf(c); big(r ? `${r + 1}${ORD[r]} place` : 'Winner', 2600); au.sfx('win'); au.say(r === 0 ? 'You win!' : r < 3 ? 'On the podium' : 'Race finished'); resultsAt = clock + 2.8; $('#offer').hidden = true; } }
+  else if (k === 'finish') { if (me && flow.pts) flow.bank(); fx.confetti(c.x, c.y + 3, c.z, me ? 260 : 60); if (me) { const r = race.rank().indexOf(c); big(r ? `${r + 1}${ORD[r]} place` : 'Winner', 2600); au.sfx('win'); au.say(r === 0 ? 'You win!' : r < 3 ? 'On the podium' : 'Race finished'); resultsAt = clock + 2.8; $('#offer').hidden = true; } }
 }
 function tag(name, bot) { const c = document.createElement('canvas'); c.width = 512; c.height = 80; const x = c.getContext('2d'); x.font = '600 50px "Barlow Condensed"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000'; x.shadowBlur = 9; x.fillStyle = bot ? '#f0eee8' : '#ffcf5a'; for (let i = 0; i < 2; i++) x.fillText(name, 256, 42, 480); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, transparent: true, depthWrite: false, fog: false, color: new THREE.Color('#fff').multiplyScalar(world.night ? 1 : 1.6) })); s.renderOrder = 7; return s; }
 
@@ -225,7 +232,7 @@ function hud(dt) {
 }
 function results() {
   const r = race.rank(), p = r.indexOf(mine); $('#results').hidden = false; $('#results h2').textContent = p === 0 ? 'You won' : `You finished ${p + 1}${ORD[p]}`;
-  $('#results ol').replaceChildren(...r.map(c => el('li', { className: c === mine ? 'me' : '' }, el('b', { textContent: c.cfg.name }), el('span', { textContent: c.finish ? fmt(c.finish) : 'Still racing' })))); $('#again').textContent = !net.role ? 'Race again' : 'Back to lobby'; $('#again').hidden = net.role === 'guest'; $('#quit').textContent = net.role ? 'Leave room' : 'Back to garage';
+  const top = store.get('skill', 0); if (flow.total > top) store.set('skill', flow.total); $('#skillsum').textContent = `Skill score ${nf(flow.total)}` + (flow.total > top && flow.total ? '. New record!' : `. Your record ${nf(Math.max(top, flow.total))}`); $('#results ol').replaceChildren(...r.map(c => el('li', { className: c === mine ? 'me' : '' }, el('b', { textContent: c.cfg.name }), el('span', { textContent: c.finish ? fmt(c.finish) : 'Still racing' })))); $('#again').textContent = !net.role ? 'Race again' : 'Back to lobby'; $('#again').hidden = net.role === 'guest'; $('#quit').textContent = net.role ? 'Leave room' : 'Back to garage';
 }
 
 /* ---------- cameras ---------- */
@@ -265,11 +272,11 @@ function cine(t) { // 0..6.2 s before the countdown: arena, a corner, the grid
 let odd = false, prev = performance.now(), frames = 0, acc = 0; const parked = (s, lat, h) => { const q = world.track.at(s, lat), a = q.h + h, up = q.y; return { vis: { x: q.x, y: up, z: q.z, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }, vx: 0, vz: 0, h: a, steer: 0, wheel: h ? .3 : 0, slot: 0, susp: [0, 0, 0, 0], air: 0, hp: 100 }; };
 function simulate(dt) {
   const was = pre; pre = Math.max(0, pre - dt); const n = Math.ceil(pre); if (pre <= 3 && n !== shownN) { shownN = n; if (n > 0) { big(String(n), 950); world.lights(4 - n); au.sfx('beep'); au.duck(.17); } }
-  if (was > 0 && pre === 0) { race.live = true; big('Go', 1000); if (coarse) pop('Hold Gas to drive', 'good'); world.lights(4); au.sfx('go'); } const i = input(); race.tick(dt, { [mine.id]: i });
+  if (was > 0 && pre === 0) { race.live = true; big('Go', 1000); if (!calm) for (let i = 0; i < (lite ? 2 : 5); i++) { const q = world.track.at(130 + i * 26, (i % 2 ? 1 : -1) * (world.track.wall + 24)); setTimeout(() => state === 'race' && fx.firework(q.x, q.y + 46 + i * 5, q.z), i * 170); } if (coarse) pop('Hold Gas to drive', 'good'); world.lights(4); au.sfx('go'); } const i = input(); race.tick(dt, { [mine.id]: i });
   for (const c of race.cars) { const v = speed(c); c.braking = c === mine && !mine.finish ? race.live && i.brake > 0 : v < (c.pv ?? v) - 5 * dt; c.pv = v; }
   if (net.role && (sendT -= dt) <= 0) { sendT = .05; net.states(net.role === 'host' ? race.cars.map(c => race.pack(c)) : [race.pack(mine)]); }
 }
-const look3 = new THREE.Vector3();
+const look3 = new THREE.Vector3(); let archAt = null;
 /** Engines, tyres, wind and nitro for one frame. */
 function sound(dt, cinema) {
   const i = mine.loc.i, T = world.track; au.engines(dt, { cars: race.cars, me: mine, cam: cam.position, dir: cam.getWorldDirection(look3), gas: input().gas && !cinema, free: pre > 0, live: race.live, vol: cinema || mine.finish ? .45 : 1, tunnel: T.inTunnel(i), city: world.id === 'harbor',
@@ -277,6 +284,7 @@ function sound(dt, cinema) {
 }
 /** Everything visual for one frame of a race. */
 function draw(dt) {
+  for (const s of world.arches) { const g = world.track.wrap(mine.s - s), a = world.track.at(s); if (archAt?.get(s) < 0 && g >= 0 && g < 10) { fx.confetti(a.x, a.y + 7, a.z, lite ? 40 : 110); if (!mine.finish) au.sfx('cheer'); } (archAt ??= new Map()).set(s, g); }
   const cinema = pre > 3, wet = world.id === 'harbor'; for (const c of race.cars) {
     const v = views.get(c.id); v.sync(c, dt, clock); if (c !== mine) v.root.visible = cinema || Math.hypot(c.vis.x - cam.position.x, c.vis.z - cam.position.z) > 3; // never block the camera
     trails.get(c.id).update(c, dt, clock); fx.skid(c); fx.car(c, dt, DUST[world.id], wet); const t = tags.get(c.id), p = c.vis; if (t) { t.position.set(p.x, p.y + 2.2 * (c.titan > 0 ? 1.35 : 1), p.z); const d = t.position.distanceTo(cam.position); t.visible = !cinema && d < 120 && d > 5; t.scale.set(3.4, .53, 1).multiplyScalar(cl(d / 18, .7, 3)); t.material.opacity = cl((120 - d) / 40, 0, 1); }
@@ -297,7 +305,7 @@ function step(dt, raw) {
     if (cinema) cine(9.2 - pre); else if (mine.finish) { orbitCam(mine.vis.x, mine.vis.y, mine.vis.z, mine.h + 2.6 + (race.t - mine.finish) * .22, 7.6, 1.9); cam.fov = 50; if (Math.random() < dt * 1.6) fx.firework(mine.x + (Math.random() - .5) * 160, mine.y + 55 + Math.random() * 40, mine.z + 40 + Math.random() * 110); }
     else if (mine.out > 0) { wreckCam(); shake *= Math.exp(-4 * dt); wasOut = true; }
     else { chase(dt, pre > 2.95 || wasOut); wasOut = false; rushT = mine.boosting ? 1 : cl((speed(mine) - 22) / 62, 0, 1) ** 1.3 * .7; }
-    world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } sound(dt, cinema);
+    world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } drawFlow(dt); sound(dt, cinema);
   }
   if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = odd = !odd; } // every other frame is plenty
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
