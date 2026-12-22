@@ -1,16 +1,32 @@
 // Sounds of Riot Mode and combat, made on the spot like everything else (no files). Loud ones are layered: machine, air, weight.
-import { kit, setMood } from './audio.js';
-const rnd = Math.random, cl = (v, a, b) => Math.min(b, Math.max(a, v)), vary = () => .94 + rnd() * .12;
+import { dip, kit, setMood } from './audio.js';
+const rnd = Math.random, { min } = Math, cl = (v, a, b) => Math.min(b, Math.max(a, v)), vary = () => .94 + rnd() * .12;
 const PITCH = { overdrive: 1.25, juggernaut: .62, phantom: 1.1, tempest: 1.4, inferno: .85, gravity: .7, chaos: 1.55 };
+const pitchOf = p => (PITCH[p.arch] || 1) * (.86 + [...p.ult].reduce((s, c) => s * 7 + c.charCodeAt(0) & 255, 3) / 255 * .3); // every car a little higher or lower than its relatives
+/** What each archetype sounds like while it builds: t = start, d = seconds until everything is locked. */
+const VOICE = {
+  overdrive: (k, v, p, t, d) => { k.sweep('bandpass', 700 * p, 5200 * p, 7, d * .7, d * .25, .7 * v, t); k.tone('sawtooth', 70 * p, 300 * p, d, .16 * v, t, k.fxW); },
+  juggernaut: (k, v, p, t, d) => { for (const q of [.2, .45, .7]) { k.sweep('lowpass', 260, 900, 4, d * .1, d * .12, 1.1 * v, t + d * q); k.tone('square', 62 * p, 78 * p, d * .18, .13 * v, t + d * q, k.fxW); } k.tone('sine', 48, 34, d, .6 * v, t, k.fxW); },
+  phantom: (k, v, p, t, d) => { for (const [i, f] of [523, 659, 988, 1318].entries()) k.tone('sine', f * p, f * p * .5, d * (.9 - i * .12), .075 * v, t + d * i * .1, k.fxW); k.sweep('highpass', 6000, 1800, 1, d * .8, .08, .35 * v, t); },
+  tempest: (k, v, p, t, d) => { k.tone('sawtooth', 50, 100, d, .18 * v, t, k.fxW); for (let i = 0; i < 9; i++) k.sweep('highpass', 3200 + rnd() * 3000, 1500, 1, .001, .03 + rnd() * .03, .7 * v, t + d * (i + rnd()) / 9); k.tone('square', 990 * p, 1980 * p, d * .5, .035 * v, t + d * .5, k.fxW); },
+  inferno: (k, v, p, t, d) => { k.sweep('lowpass', 180, 1900, 1, d * .8, .3, 1.2 * v, t); k.sweep('bandpass', 380 * p, 760 * p, 2, d * .5, d * .4, .6 * v, t); for (let i = 0; i < 6; i++) k.sweep('bandpass', 1400 + rnd() * 1500, 500, 4, .001, .04, .4 * v, t + d * (.2 + rnd() * .75)); },
+  gravity: (k, v, p, t, d) => { k.tone('sine', 160 * p, 32, d, .7 * v, t, k.fxW); k.tone('sine', 163 * p, 33, d, .4 * v, t, k.fxW); k.tone('triangle', 330 * p, 660 * p, d, .05 * v, t, k.fxW); k.sweep('bandpass', 2400, 200, 5, d * .6, d * .3, .5 * v, t); },
+  chaos: (k, v, p, t, d) => { for (let i = 0; i < 6; i++) { const f = [220, 330, 262, 440, 196, 523][i] * p; k.tone(i % 2 ? 'square' : 'triangle', f, f * (i % 3 ? 2 : .5), .12, .09 * v, t + d * (i + .3) / 6, k.fxW); } k.tone('sine', 90, 340, d * .3, .2 * v, t + d * .6, k.fxW); },
+};
 export function createCombatAudio() {
-  let loops = null, beat = 0;
+  let loops = null, beat = 0, busy = [];
   const S = {
     energy: (k, v) => k.tone('triangle', 520 * vary(), 780 * vary(), .09, .07 * v),
     stage: (k, v, s) => { k.tone('sawtooth', 70 + s * 22, 120 + s * 48, .35, .16 * v); k.sweep('bandpass', 400 + s * 200, 1400 + s * 500, 2, .05, .3, .3 * v); k.tone('triangle', 330 * 1.26 ** s, 330 * 1.26 ** s, .16, .1 * v); },
     ready: (k, v) => { const t = k.ac.currentTime; [392, 587, 784].forEach((f, i) => { k.tone('sawtooth', f, f, .24, .1 * v, t + i * .09); k.tone('triangle', f * 2, f * 2, .3, .08 * v, t + i * .09); }); k.sweep('bandpass', 500, 3800, 3, .25, .3, .5 * v); },
-    // ignition, unlock, hydraulics, turbine, lock
-    transform: (k, v, a, T = 1) => { const t = k.ac.currentTime, p = PITCH[a] || 1; k.tone('square', 210 * p, 70, .07, .3 * v, t, k.fxW); k.sweep('highpass', 3000, 1200, .8, .001, .05, .9 * v, t); for (let i = 0; i < 5; i++) { const q = t + T * (.14 + i * .055 + rnd() * .02); k.sweep('bandpass', 2600 * vary(), 900, 5, .001, .05, .7 * v, q); k.tone('triangle', 900 * p * vary(), 420, .04, .12 * v, q, k.fxW); }
-      k.sweep('bandpass', 420 * p, 1300 * p, 6, T * .18, T * .3, .8 * v, t + T * .24); k.tone('sawtooth', 58 * p, 190 * p, T * .5, .2 * v, t + T * .3, k.fxW); k.sweep('lowpass', 300, 5200, 1.2, T * .4, T * .5, .7 * v, t + T * .36); },
+    /** p = the car's profile, all = seconds of the whole transformation, lock = share of it until locked, cues = [share, kind] of every panel and part that seats itself. */
+    transform: (k, v, p, all, lock, cues) => {
+      const t = k.ac.currentTime, f = pitchOf(p), d = all * lock; busy = busy.filter(q => q > t); const crowd = busy.length; busy.push(t + d); if (crowd > 2) return; v *= [1, .6, .4][crowd]; // six at once stay a fight, not a wall of noise
+      dip(1 - .55 * min(1, v), all); k.tone('square', 210 * f, 70, .07, .3 * v, t, k.fxW); k.sweep('highpass', 3000, 1200, .8, .001, .05, .9 * v, t); for (const q of [.03, .07]) k.sweep('highpass', 5200, 2600, 1, .001, .02, .5 * v, t + q); // spark
+      k.sweep('bandpass', 420 * f, 1500 * f, 4, all * .12, all * .05, .7 * v, t + all * .08); VOICE[p.arch]?.(k, v * .8, f, t + all * .14, d - all * .14); // pressure, then the machine's own voice
+      let was = -1, n = 0; for (const [q, kind] of cues) { const at = all * (.14 + q * (lock - .14)); if (at - was < .045 || n++ > (crowd ? 5 : 13)) continue; was = at; const g = v * (.75 + rnd() * .3); // each clank belongs to something you can see seat itself
+        if (kind === 0) { k.sweep('bandpass', 2600 * vary(), 900, 5, .001, .05, .7 * g, t + at); k.tone('triangle', 900 * f * vary(), 420, .04, .12 * g, t + at, k.fxW); } else if (kind === 1) { k.tone('sine', 150 * f, 55, .14, .5 * g, t + at, k.fxW); k.sweep('bandpass', 1300 * vary(), 500, 3, .001, .09, .8 * g, t + at); } else { k.tone('triangle', 1250 * f * vary(), 900, .06, .1 * g, t + at, k.fxW); k.sweep('bandpass', 3400 * vary(), 1800, 7, .001, .03, .6 * g, t + at); } }
+    },
     lock: (k, v, a) => { const p = PITCH[a] || 1; k.tone('sine', 130 * p, 30, .55, 1.1 * v, undefined, k.fxW); k.sweep('bandpass', 1800, 300, 1.5, .001, .22, 1.3 * v); for (const f of [610, 987, 1490]) k.tone('triangle', f * p, f * p * .97, .35, .07 * v, undefined, k.fxW); k.sweep('lowpass', 2200, 120, .8, .01, .8, .8 * v); },
     over: (k, v) => { k.sweep('lowpass', 3600, 160, 1.5, .02, .8, .7 * v); k.tone('sawtooth', 220, 46, .8, .16 * v, undefined, k.fxW); for (const q of [.12, .22, .36, .5]) k.sweep('bandpass', 1900 * vary(), 700, 5, .001, .05, .5 * v, k.ac.currentTime + q); },
     warn: (k, v) => { k.tone('square', 620, 620, .07, .1 * v); k.tone('square', 620, 620, .07, .1 * v, k.ac.currentTime + .13); },

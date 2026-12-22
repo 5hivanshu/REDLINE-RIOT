@@ -64,9 +64,19 @@ export const PROFILES = Object.fromEntries([
   P('Mega Duck', 'chaos', 'QUACKEN', 'petal', 'none', 'thrust2', 'none', 'none', 'none', 'duckwings', 1.0),
   P('Cat Loaf', 'phantom', 'Zoomies', 'petal', 'none', 'none', 'none', 'none', 'none', 'catpaws', .85),
   P('Glizzy', 'inferno', 'Grill Master', 'petal', 'none', 'thrust2', 'none', 'none', 'none', 'grill', 1.05),
-  P('Moai', 'juggernaut', 'Stone Age', 'none', 'none', 'none', 'plow', 'armor', 'none', 'stonefists', 1.3),
+  P('Moai', 'juggernaut', 'Stone Age', 'none', 'none', 'none', 'plow', 'armor', 'none', 'stonefists', 1.25),
   P('Toaster', 'tempest', 'Short Circuit', 'petal', 'none', 'none', 'none', 'coils', 'none', 'toast', 1.0),
 ]);
+/* The order the car opens in (frame.js), and the colour of its own energy: a shade within its archetype's family. */
+for (const [car, seq, hue] of [
+  ['Andromeda', 'spiral', '#a06bff'], ['Caldera', 'heart', '#ff4a12'], ['Borealis', 'flanks', '#a8ffe6'], ['Quicksilver', 'tail', '#ffb060'], ['Phantom.exe', 'snap', '#b9d4ff'], ['Neon Ronin', 'snap', '#ff5f4a'], ['Glacier', 'nose', '#ff5a4a'], ['Hanami', 'heart', '#ffc4dc'], ['Midas Black', 'heart', '#ff7a2f'], ['Koi Empress', 'flanks', '#7f9bff'], ['Event Horizon', 'heart', '#8a5cff'], ['Tempest', 'spiral', '#5fbcff'],
+  ['Cathedral', 'tail', '#9fd0ff'], ['Sandstorm', 'nose', '#ff6a2a'], ['Vento GT', 'tail', '#ff7a2a'], ['Kestrel R', 'flanks', '#ff9a3a'], ['Razor 80', 'nose', '#c9b4ff'], ['Axiom One', 'snap', '#9ab0ff'], ['Nocturne 24', 'nose', '#ff8a4a'], ['Dune Fox', 'flanks', '#ff4f2f'], ['Saltflat 37', 'tail', '#ff6420'], ['Boxline M', 'nose', '#ff6a1a'], ['Volt S', 'heart', '#6fe0ff'], ['Anything', 'snap', '#ffc23a'],
+  ['Sigma GT', 'flanks', '#ff3b2f'], ['Sneaker Shark', 'nose', '#ff4a55'], ['Porcelain Throne', 'heart', '#7fb0ff'], ['Banana', 'spiral', '#ffd84a'], ['Croc Airlines', 'flanks', '#ff8f3a'], ['Capybara', 'heart', '#b08aff'], ['Cappuccino', 'tail', '#ff7a30'], ['Mega Duck', 'flanks', '#ffb82a'], ['Cat Loaf', 'nose', '#e0ccff'], ['Glizzy', 'tail', '#ff5226'], ['Moai', 'nose', '#ff5d38'], ['Toaster', 'heart', '#8fd4ff'],
+]) Object.assign(PROFILES[car], { seq, hue });
+/** Seconds of the whole transformation: spark, pressure, opening, lock (prof.t + .12), release. All between 1.2 and 1.8. */
+export const LOCK = .77, stageTime = p => (p.t + .12) / LOCK;
+/** Where a transformation of `all` seconds is after `since`: its stage, and k = how far the machine has opened (1 = locked). */
+export const stageAt = (since, all) => { const q = since / all; return { step: q < .08 ? 'spark' : q < .22 ? 'press' : q < .58 ? 'open' : q < LOCK ? 'lock' : q < 1 ? 'free' : 'on', k: Math.max(q > .14 ? .001 : 0, Math.min(1, (q - .14) / (LOCK - .14))) }; };
 export const profileOf = body => PROFILES[CARS[body]?.name] || PROFILES['Vento GT'];
 export const archOf = body => ARCH[profileOf(body).arch];
 export const ARCHES = A;

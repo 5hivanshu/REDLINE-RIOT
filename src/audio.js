@@ -49,8 +49,8 @@ const kill = o => { for (const s of [...o.src.map(x => x.s), o.t, o.sub]) s?.sto
 export function quiet() { for (const o of live.values()) kill(o); live.clear(); if (ac) for (const x of [skid, gravel, wind, jet]) x.g.gain.setTargetAtTime(0, ac.currentTime, .05); }
 /** One frame of racing. w = { cars, me, cam, dir, gas, free, vol, tunnel, city, bang(car, strength) } */
 export function engines(dt, w) {
-  if (!ac) return; const t = ac.currentTime, T = (p, v, k = .06) => p.setTargetAtTime(v, t, k), me = w.me; for (const c of w.cars) {
-    const mine = c === me; let o = live.get(c.id); if (!o) { o = voice(c.cfg.body in VOICES ? c.cfg.body : 0, mine); live.set(c.id, o); }
+  if (!ac) return; const t = ac.currentTime, T = (p, v, k = .06) => p.setTargetAtTime(v, t, k), me = w.me; for (const [id, o] of live) { const c = w.cars.find(c => c.id === id); if (!c || o.own !== (c === me)) { kill(o); live.delete(id); } } /* out of the match, or watched instead of driven: that needs another voice */ for (const c of w.cars) {
+    const mine = c === me; let o = live.get(c.id); if (!o) { o = voice(c.cfg.body in VOICES ? c.cfg.body : 0, mine); o.own = mine; live.set(c.id, o); }
     const v = Math.hypot(c.vx, c.vy, c.vz), gas = mine ? !!w.gas : w.free || v > o.v - dt * 1.5; o.v = v; const own = c.local && !w.free && c.eng.rev !== undefined; if (own) o.s = c.eng; /* hear the gearbox that really drives the wheels */ const ev = own ? c.shift : spin(o.s, o.V, v, c.top * 1.02, gas, dt, w.free && (mine || Math.sin(t * 1.7 + o.i) > .3) ? 1 : 0);
     if (own) c.shift = null; const dx = c.vis.x - w.cam.x, dz = c.vis.z - w.cam.z, d = Math.max(1, Math.hypot(dx, dz)), vol = c.out > 0 ? 0 : mine ? 1 : cl(9 / (d + 5), 0, .8) * cl((170 - d) / 60, 0, 1), closing = mine ? 0 : ((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / d;
     if (mine || vol > .02) setRev(o, o.s.rev * (c.boosting ? 1.05 : 1) + (c.slip > 3 ? .05 : 0), gas, cl(1 - closing / 200, .75, 1.35)); o.cut = Math.max(0, o.cut - dt); T(o.g.gain, vol * w.vol * (o.cut ? .25 : 1) * (gas ? .62 : .34) * (.6 + o.s.rev * .5) * (c.boosting ? 1.15 : 1), .03); if (!mine) T(o.pan.pan, cl((dx * w.dir.z - dz * w.dir.x) / d * -1, -.85, .85));
@@ -114,6 +114,8 @@ function house(t, i, bar) {
   if (up && TUNE[k] !== undefined) tone('triangle', hz(TUNE[k] + 36), hz(TUNE[k] + 36), .3, .13, t, music);
 }
 /** What the race feels like now: { riot, ready, crit, close, last, done }. The music adds layers for it and closes down when your car is nearly gone. */
+/** Music steps back to k for t seconds, then comes up again on its own. */
+export function dip(k, t) { if (!ac) return; const g = music.gain, n = ac.currentTime; g.cancelScheduledValues(n); g.setTargetAtTime(level * k, n, .06); g.setTargetAtTime(level, n + t, .35); }
 export function setMood(m) { mood = m; if (ac) tint.frequency.setTargetAtTime(m.crit && !m.done ? 1100 : 20000, ac.currentTime, .35); }
 /** Extra parts over the running tune, on its own beat and in its key. */
 function layers(t, i, root, bright) {

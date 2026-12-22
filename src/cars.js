@@ -38,7 +38,9 @@ function loft(sec, { belly, back = '#ffffff', edge = -.25, rings = 44, seg = 36 
   geo.setIndex(idx); geo.computeVertexNormals();
   const N = geo.attributes.normal; // weld the seam
   for (let r = 0; r <= rings; r++) { const a = r * w, b = a + seg, x = N.getX(a) + N.getX(b), y = N.getY(a) + N.getY(b), z = N.getZ(a) + N.getZ(b), l = Math.hypot(x, y, z) || 1; N.setXYZ(a, x / l, y / l, z / l); N.setXYZ(b, x / l, y / l, z / l); }
-  return geo;
+  // Close both ends: a hull whose last section is wide was open there, and you could look right through the car.
+  const P = [...geo.attributes.position.array], Q = [...N.array], K = [...col]; for (const r of [0, rings]) { const a = r * w, o = P.length / 3, s = Math.sign(P[a * 3 + 2] - P[(r ? 0 : rings) * w * 3 + 2]) || 1, mid = sec[r ? n : 0]; P.push(0, mid[1], mid[0]); Q.push(0, 0, s); K.push(...K.slice(a * 3, a * 3 + 3)); for (let q = 0; q <= seg; q++) { P.push(...P.slice((a + q) * 3, (a + q) * 3 + 3)); Q.push(0, 0, s); K.push(...K.slice((a + q) * 3, (a + q) * 3 + 3)); } for (let q = 1; q <= seg; q++) idx.push(o, ...(s > 0 ? [o + q, o + q + 1] : [o + q + 1, o + q])); }
+  for (const [k, l] of [['position', P], ['normal', Q], ['color', K]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(l, 3)); geo.setIndex(idx); return geo;
 }
 const box = (x, y, z, r = .06) => new RoundedBoxGeometry(x, y, z, 4, min(r, x / 2.01, y / 2.01, z / 2.01));
 const sph = (r, a = 28, b = 20) => new THREE.SphereGeometry(r, a, b);
@@ -263,7 +265,7 @@ export function buildTop(cfg, accent) { const k = new Kit(); k.anim = []; TOP[cf
 export const buildWheel = (type, accent) => wheel(type, accent).fuse();
 /** A brainrot body on its go-kart chassis. crown = where a topper sits. */
 export function buildMeme(cfg, u) {
-  const k = new Kit(), body = new Kit(), i = cfg.body - MEME0, p = paint(cfg, u), a = std(cfg.accent, .35, .2); k.anim = body.anim = []; k.crown = BODY[i](body, p, a, cfg); body.fuse(); k.add(body);
+  const k = new Kit(), body = new Kit(), i = cfg.body - MEME0, p = paint(cfg, u), a = std(cfg.accent, .35, .2); k.anim = body.anim = []; k.crown = BODY[i](body, p, a, cfg); body.fuse(); for (const o of body.children) if (o instanceof Kit) k.live(o); /* turns on its own: cutting the body into panels must leave it alone */ k.add(body);
   if (i !== 1) { // everything that is not a car gets a chassis
     const ch = new Kit(); ch.add_(box(1.5, .16, 3.9, .07), M.black, 0, .46, 0); ch.both(box(.1, .1, 3.6, .04), a, .8, .46, 0); ch.add_(box(1.9, .1, .4, .04), a, 0, .38, 2.05); ch.add_(box(1.8, .22, .16, .06), M.dark, 0, .52, -2);
     ch.both(cyl(.1, .1, .22), M.head, .62, .54, 2.12, PI / 2); ch.add_(box(1.5, .07, .05, .02), M.red, 0, .56, -2.1); ch.both(cyl(.09, .11, .5), M.chrome, .45, .4, -2.15, PI / 2 + .1); k.add(ch.fuse()); for (const z of [1.45, -1.45]) { const ax = new THREE.Mesh(cyl(.05, .05, 1.96), M.dark); ax.rotation.z = PI / 2; ax.position.set(0, .5, z); k.add(ax); }

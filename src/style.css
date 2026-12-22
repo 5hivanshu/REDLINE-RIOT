@@ -125,3 +125,4 @@ html{-webkit-text-size-adjust:100%;overscroll-behavior:none}.ios{position:fixed;
 .coarse #mode{top:max(8px,env(safe-area-inset-top));max-width:42vw}.coarse .ml{padding:3px 12px 4px;gap:9px}.coarse .ml b{font-size:26px}.coarse .ml p{font-size:15px}.coarse .ml span{font-size:14px;padding-left:8px}.coarse .mb{width:180px;height:15px}.coarse .mb i{font-size:12px;line-height:15px}.coarse #mode:not([hidden])~#flow{top:62px}.coarse #watch{bottom:max(12px,env(safe-area-inset-bottom))}.coarse #watch span{min-width:150px;font-size:18px}
 #big.long{font-size:clamp(50px,8.5vw,120px)}
 html{color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:#5a616b #0000}
+#modebtn small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#slots li{padding-block:5px}

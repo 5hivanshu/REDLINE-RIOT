@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { carsFor, cleanPlay, problem, raceOptions, suits, venues } from '../src/modes/setup.js';
+import { MODES } from '../src/modes/index.js';
+test('whatever a friend or an old save sends becomes a playable choice', () => {
+  for (const x of [null, 5, 'x', [], { mode: '__proto__', bots: -4, time: NaN, rounds: 1e9, level: '2' }, { mode: 'grandPrix', bots: 2.5, riot: 'no' }]) { const p = cleanPlay(x); assert.ok(MODES.some(m => m.id === p.mode)); assert.ok(p.bots >= 0 && p.bots <= 5 && [3, 5].includes(p.rounds) && [.7, 1, 1.4].includes(p.time) && [0, 1, 2].includes(p.level)); assert.deepEqual(cleanPlay(p), p); }
+});
+test('every mode gets a place it can be played in and enough cars, or a reason why not', () => {
+  for (const m of MODES) { assert.ok(venues(m.id).length); for (const a of ['pit', 'coast', 'nowhere']) assert.ok(venues(m.id).some(v => v.id === suits(m.id, a))); const p = cleanPlay({ mode: m.id, bots: 0 }); assert.equal(!!problem(p, 1), m.min > 1, m.id); assert.equal(problem({ ...p, bots: 5 }, 1), ''); assert.equal(carsFor({ ...p, bots: 5 }, 4), 6); const o = raceOptions({ play: p, match: 3 }, true); assert.ok(m.id === 'classic' ? !o.mode : o.mode.id === m.id && o.mode.match === 3); }
+});

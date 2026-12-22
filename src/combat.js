@@ -1,6 +1,6 @@
 // Puts the fight on screen: listens to the rules (riot.js, race.js) and drives machinery, damage, effects, sound, feed and highlights. Changes nothing in the race.
 import * as THREE from 'three';
-import { damageStage } from './riotProfiles.js';
+import { LOCK, damageStage, stageTime } from './riotProfiles.js';
 import { createScraps } from './damage.js';
 import { createCombatAudio } from './combatAudio.js';
 import { createCombatHud } from './combatHud.js';
@@ -17,8 +17,8 @@ export function createCombat(o) {
     const v = views.get(c.id); if (!v) return;
     if (k === 'crash') { const n = v.harm?.off || 0; v.harm?.hit(d.d, d.a, c); if ((v.harm?.off || 0) > n) snd.play('metal', loud(c)); if (d.a > 9 && c.arch?.n === 'Juggernaut' && c.riot > 0) snd.play('armor', loud(c)); }
     else if (k === 'wreck') v.harm?.wreck(c); else if (k === 'fixed') v.repair();
-    else if (k === 'riot') { v.boom = false; snd.play('transform', loud(c, 130), C(c).prof.arch, C(c).prof.t); fx.ring(c.x, c.y, c.z, C(c).arch.c, 5, .3); }
-    else if (k === 'riotEnd') snd.play('over', loud(c)); else if (k === 'warn' && d.r) { fx.ring(c.x, c.y, c.z, C(c).arch.c, d.r, d.warn || .5, true); snd.play('warn', loud(c)); }
+    else if (k === 'riot') { v.boom = false; const p = C(c).prof; snd.play('transform', loud(c, 130), p, stageTime(p), LOCK, v.rig?.cues || []); }
+    else if (k === 'riotEnd') snd.play('over', loud(c)); else if (k === 'warn' && d.r) { fx.ring(c.x, c.y, c.z, C(c).prof.hue, d.r, d.warn || .5, true); snd.play('warn', loud(c)); }
     else if (k === 'beat' && far(c) < 160) film.skill({ ...c, loc: c.loc, vis: c.vis }, LOOK[d.do] || 'surge', C(c).arch.c, c === me, false);
   }
   const api = {
@@ -33,7 +33,7 @@ export function createCombat(o) {
       if (!mine && k === 'crash' && d.a > 26 && far(c) < 60) tape.mark(`${c.cfg.name} crashes hard`, 25, c);
       if (k === 'stage') { if (mine && d.up && shown) d.s === 4 ? (snd.play('ready'), o.pop(`Riot ready: press ${o.key()}`, 'good')) : snd.play('stage', .8, d.s); }
       else if (k === 'energy') { if (mine && shown) snd.play('energy', min(1, .4 + d.n / 15)); }
-      else if (k === 'riot') { hud.say([{ n: c.cfg.name }, ' entered Riot Mode'], mine ? 'me' : 'riot', 2); if (mine && shown) { o.kick(.35); o.punch(8); const e = o.pop(d.ult, 'sig'); e.style.setProperty('--c', c.arch.c); film.ripple(c.x, c.y, c.z, .02, .4); } else if (!mine && far(c) < 60 && shown) film.ripple(c.x, c.y, c.z, .008, .3); }
+      else if (k === 'riot') { hud.say([{ n: c.cfg.name }, ' entered Riot Mode'], mine ? 'me' : 'riot', 2); if (mine && shown) { o.riot(c, last); const e = o.pop(d.ult, 'sig'); e.style.setProperty('--c', d.hue); } }
       else if (k === 'riotEnd') { if (mine && d.why === 'over' && shown) o.pop('Riot Mode over', ''); }
       else if (k === 'down') {
         const m = info.shut ? 'Shutdown' : info.rev ? info.how === 'ram' ? 'Payback' : 'Revenge' : info.streak > 2 ? 'Triple takedown' : info.streak === 2 ? 'Double takedown' : info.last ? 'Last second takedown' : 'Takedown'; hud.say([{ n: c.cfg.name }, ' destroyed ', { n: d.cfg.name }], mine ? 'me' : d === me ? 'bad' : '', mine || d === me ? 4 : 2);
@@ -48,9 +48,15 @@ export function createCombat(o) {
     get cars() { return tape?.playing ? tape.ghosts : race.cars; }, get items() { return tape?.playing ? tape.items : race; },
     draw(dt, t) {
       clock = t; for (const c of api.cars) {
-        const v = views.get(c.id), a = C(c).arch; if (!v?.rig) continue; const was = v.deployed; v.combat(c, dt, t); const k = v.deployed, d = far(c), on = c.riot > 0 && k > .7, s = sin(c.h), q = cos(c.h), p = c.vis; if (d > 150) continue;
-        if (was < .72 && k >= .72 && c.riot > 0) { snd.play('lock', loud(c, 130), C(c).prof.arch); fx.ring(p.x, p.y, p.z, a.c, 13, .45); fx.puff(p.x - s * 2, p.y, p.z - q * 2, '#9c958a', 16); for (let i = 0; i < 22; i++) fx.spawn(p.x - s * 2 + R(1), p.y + .4 + rnd(), p.z - q * 2 + R(1), c.vx * .5 - s * (9 + rnd() * 9) + R(4), rnd() * 4, c.vz * .5 - q * (9 + rnd() * 9) + R(4), { life: .3 + rnd() * .3, s: .16, c: a.c, k: 7, drag: 1 }); if (c === me) { o.kick(.4); o.punch(4); } }
-        if (on && d < 110) for (const j of v.rig.jets) if (rnd() < dt * 42) { j.o.getWorldPosition(W); fx.spawn(W.x - s * .4, W.y, W.z - q * .4, c.vx * .86 - s * 7 + R(.6), R(.5), c.vz * .86 - q * 7 + R(.6), { life: .12 + rnd() * .12, s: .5, grow: -.8, c: a.c, k: 4 }); }
+        const v = views.get(c.id), a = C(c).arch; if (!v?.rig) continue; const was = v.step; v.combat(c, dt, t); const step = v.step, k = v.deployed, hue = C(c).prof.hue, d = far(c), on = c.riot > 0 && k >= 1, s = sin(c.h), q = cos(c.h), p = c.vis; if (d > 150) continue;
+        if (step !== was && d < 110) { // every stage of the transformation says something, the last one loudest
+          if (step === 'spark') fx.sparks(p.x, p.y + .5, p.z, c === me ? 16 : 7, hue, 6);
+          else if (step === 'press') for (const x of [1, -1]) for (let i = 0; i < (c === me ? 7 : 3); i++) fx.spawn(p.x + q * x * .9 + s * R(1.3), p.y + .45, p.z - s * x * .9 + q * R(1.3), c.vx * .9 + q * x * (4 + rnd() * 3), .6 + rnd(), c.vz * .9 - s * x * (4 + rnd() * 3), { life: .3 + rnd() * .3, s: .2, grow: 1.8, c: '#e8ecf0', a: .3, k: .9, drag: 3 });
+          else if (step === 'open') { if (c === me) o.kick(.16); }
+          else if (step === 'lock') fx.sparks(p.x, p.y + .6, p.z, c === me ? 14 : 6, '#ffd9a0', 7);
+        }
+        if (step === 'free' && was !== 'free' && was !== 'on') { v.freed = true; snd.play('lock', loud(c, 130), C(c).prof.arch); if (d < 60) film.ripple(p.x, p.y, p.z, c === me ? .02 : .008, .4); fx.ring(p.x, p.y, p.z, hue, 13, .45); fx.puff(p.x - s * 2, p.y, p.z - q * 2, '#9c958a', 16); for (let i = 0; i < 22; i++) fx.spawn(p.x - s * 2 + R(1), p.y + .4 + rnd(), p.z - q * 2 + R(1), c.vx * .5 - s * (9 + rnd() * 9) + R(4), rnd() * 4, c.vz * .5 - q * (9 + rnd() * 9) + R(4), { life: .3 + rnd() * .3, s: .16, c: hue, k: 7, drag: 1 }); if (c === me) { o.kick(.45); o.punch(9); } }
+        if (on && d < 110) for (const j of v.rig.jets) if (rnd() < dt * 42) { j.o.getWorldPosition(W); fx.spawn(W.x - s * .4, W.y, W.z - q * .4, c.vx * .86 - s * 7 + R(.6), R(.5), c.vz * .86 - q * 7 + R(.6), { life: .12 + rnd() * .12, s: .5, grow: -.8, c: hue, k: 4 }); }
         if (on && rnd() < dt * 26) { const n = a.n, x = R(1.1), z = R(2.2), X = p.x + q * x + s * z, Z = p.z - s * x + q * z; if (n === 'Tempest') fx.spawn(X, p.y + .4 + rnd(), Z, c.vx + R(4), R(4), c.vz + R(4), { life: .12, s: .3, c: a.c, k: 7 }); else if (n === 'Phantom') fx.spawn(X, p.y + .3 + rnd() * .7, Z, c.vx * .7, .3, c.vz * .7, { life: .5, s: .7, grow: 1, c: a.c, a: .16, k: .9 }); else if (n === 'Gravity') fx.spawn(X * 1, p.y + .1, Z, c.vx, 3 + rnd() * 2, c.vz, { life: .6, s: .14, c: a.c, k: 5 }); else if (n === 'Chaos') fx.spawn(X, p.y + 1, Z, c.vx * .8 + R(3), 3 + rnd() * 2, c.vz * .8 + R(3), { life: .7, s: .15, c: ['#ff4d6d', '#ffd23f', '#3ddc97', '#4aa8ff'][rnd() * 4 | 0], k: 4, g: 9 }); else if (n === 'Inferno') fx.spawn(X, p.y + .4, Z, c.vx * .8, 2, c.vz * .8, { life: .35, s: .3, grow: .6, c: '#fff', n: 1 }); }
         else if (!on && !(c.out > 0) && c.stage >= 1 && c.stage < 5 && d < 70) { const e = c.stage, hot = e === 1 ? 7 : e === 2 ? (sin(t * 9) > .2 ? 26 : 0) : 22; if (rnd() < dt * hot) { const x = p.x - s * 2.35 + q * R(.45), z = p.z - q * 2.35 - s * R(.45); fx.spawn(x, p.y + .35, z, c.vx * .75, .5 + rnd(), c.vz * .75, { life: .35, s: .18 + e * .05, grow: .7, c: e < 2 ? '#a89a88' : a.c, ...(e < 2 ? { a: .1, k: .8 } : { k: 2 + e }) }); } if (e >= 3 && rnd() < dt * (e - 2) * 7) fx.sparks(p.x + R(.9), p.y + .7, p.z + R(1.6), 2, a.c, 4); }
         const h = c.out > 0 ? 0 : damageStage(c.hp); if (h >= 1 && d < 80) { if (rnd() < dt * [0, .5, 1.3, 3][h]) fx.sparks(p.x + R(.9), p.y + .5, p.z + R(1.8), 4 + h * 2, '#ffbe5a', 6); if (h >= 2 && c.hp >= 40 && rnd() < dt * 9) fx.spawn(p.x + s * 1.4 + R(.3), p.y + .8, p.z + q * 1.4 + R(.3), c.vx * .5, 1.4, c.vz * .5, { life: 1, s: .4, grow: 1.8, c: '#9a9a9a', a: .28, k: .7, drag: .8 }); }
