@@ -73,3 +73,11 @@ test('no jump leaves the arena: launched high, fast and sideways, cars come down
     }
     console.log(def.id, n, 'flights, widest', worst.toFixed(1), 'wall', t.wall, 'resets', resets); assert.ok(worst < t.wall, `${def.id}: got ${worst.toFixed(1)} m out`); assert.equal(resets, 0); r.free(); }
 });
+
+test('it drives like a car: weight moves, pedals travel, gears bite, lifting off slows you', () => {
+  const nose = inp => { const [r, c] = solo(), p = T.at(300); r.put(c, p, p.h, 30); run(r, .7, inp); const s = c.susp, d = (s[2] + s[3] - s[0] - s[1]) / 2; r.free(); return d; }, flat = nose({ gas: .3, steer: 0 }); // + = nose down
+  assert.ok(nose({ brake: 1, steer: 0 }) > flat + .02, 'dives under braking'); assert.ok(nose({ gas: 1, steer: 0 }) < flat, 'squats under power');
+  const left = inp => { const [r, c] = solo(), p = T.at(300); r.put(c, p, p.h, 25); run(r, .5, inp); const s = c.susp; r.free(); return s[0] + s[2] - s[1] - s[3]; }; assert.ok(left({ steer: 1, gas: .5 }) * left({ steer: -1, gas: .5 }) < 0 && Math.abs(left({ steer: 1, gas: .5 })) > .04, 'rolls outwards');
+  const [r, c] = solo(), gears = new Set(); r.tick(1 / 60, { 0: { gas: 1, steer: 0 } }); assert.ok(c.gasK > 0 && c.gasK < .5, 'the pedal is not a switch'); for (let i = 0; i < 480; i++) { r.tick(1 / 60, { 0: { gas: 1, steer: 0 } }); gears.add(c.eng.gear); } assert.ok(gears.size > 3, [...gears].join());
+  const p = T.at(300); r.put(c, p, p.h, 30); run(r, 1, {}); const v = speed(c); console.log('lifting off for 1 s: 30 ->', v.toFixed(1)); assert.ok(v < 28 && v > 22); r.free();
+});

@@ -3,6 +3,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { angDiff, N } from './track.js';
 import { CARS, SKILLS, PICKUPS, COOLDOWN } from './roster.js';
+import { VOICES, spin } from './voices.js';
 
 export const LAPS = 3, MAX = 6, H = 1 / 120, G = 11.5;
 export const init = () => RAPIER.init();
@@ -18,7 +19,7 @@ const yaw = h => ({ x: 0, y: sin(h / 2), z: 0, w: cos(h / 2) });
 export const speed = c => hypot(c.vx, c.vz);
 
 export function newCar(id, cfg, slot, local, bot) {
-  const st = CARS[cfg.body] || CARS[0], c = { id, cfg, slot, local, bot, st, top: 56 + st.sp * .28, acc: 7 + st.ac * .055, pow: 330 + st.ac * 2.6, mu: 1.35 + st.gr * .008, m0: 850 + st.ma * 9, tough: 1.35 - st.ma * .006 };
+  const st = CARS[cfg.body] || CARS[0], c = { id, cfg, slot, local, bot, st, top: 56 + st.sp * .28, acc: 7 + st.ac * .055, pow: 330 + st.ac * 2.6, mu: 1.22 + st.gr * .0065, V: VOICES[cfg.body] || VOICES[0], eng: {}, shift: null, gasK: 0, brakeK: 0, m0: 850 + st.ma * 9, tough: 1.35 - st.ma * .006 };
   Object.assign(c, { x: 0, y: 0, z: 0, q: yaw(0), h: 0, vx: 0, vy: 0, vz: 0, steer: 0, air: 0, drifting: false, nitro: false, tank: .4, hp: 100, out: 0, cool: 6, item: null, offer: null, finish: 0, prog: 0, s: 0, draft: 0, stuck: 0, flip: 0,
     susp: [0, 0, 0, 0], slip: 0, off: false, ai: { lat: 0, t: 0, wob: 0, skill: .94 + rnd() * .06, use: 2 }, net: null, vis: { x: 0, y: 0, z: 0, q: yaw(0) } });
   for (const k of TIMERS) c[k] = 0; return c;
@@ -135,32 +136,40 @@ export class Race {
     const zn = c.air < .05 && !c.titan ? T.zone(c.s, c.loc.lat) : null, [zm, zd] = zn ? ZONE[zn.k] : [1, 0]; if (zn?.k !== c.zone) { c.zone = zn?.k; if (zn) this.emit('zone', c, zn.k); }
     let mu = c.mu * (zn?.k === 'water' && v < 22 ? .9 : zm) * (verge ? frost ? .5 : .62 : frost ? .93 : 1) * (c.rail ? 1.55 : 1) * (c.slick ? .28 : 1) * (c.slam > .05 ? .45 : 1), N0 = m * G / 4 + m * .0022 * v * v / 4;
     c.drifting = inp.drift && v > 11 && c.air < .1 && !c.out && (abs(c.steer) > .2 || c.drifting && abs(beta) > .08);
-    c.steer += cl(inp.steer - c.steer, -dt * 5.5, dt * 5.5); const lim = min(.56, 2.84 * mu * G / max(30, v * v) + .1), st = cl(-c.steer * lim * (c.drifting ? 1.25 : 1) + beta * (c.drifting ? .75 : .3), -.62, .62); c.wheel = st; // + = left
+    // Hands and feet take time: the wheel turns slower at speed and springs back quicker, pedals travel.
+    const back = inp.steer * c.steer <= 0 || abs(inp.steer) < abs(c.steer), rate = (back ? 7 : 2.4 + 3.2 * exp(-v / 22)) * dt; c.steer += cl(inp.steer - c.steer, -rate, rate);
+    c.gasK += cl((inp.gas || 0) - c.gasK, -dt * 9, dt * 5); c.brakeK += cl((inp.brake || 0) - c.brakeK, -dt * 12, dt * 6); const lim = min(.56, 2.84 * mu * G / max(30, v * v) + .1), st = cl(-c.steer * lim * (c.drifting ? 1.25 : 1) + beta * (c.drifting ? .75 : .3), -.62, .62); c.wheel = st; // + = left
     c.nitro = !!inp.nitro && c.tank > 0 && !c.emp && !c.out; if (c.nitro) c.tank = max(0, c.tank - dt * .3);
     const hot = c.nitro || c.boost > 0, top = c.top * (inp.top ?? 1) * (c.draft > .3 ? 1.05 : 1), pow = c.pow * (hot ? 2.1 : 1) * (inp.top ?? 1); let a = 0;
-    if (inp.gas) a = min(c.acc * (hot ? 1.55 : 1), pow / max(6, abs(vf))) * inp.gas * (c.emp ? .12 : 1);
-    if (inp.brake) a = vf > 1 ? -19 : this.live ? (vf > -13 ? -7 : 0) : -cl(vf * 20, -15, 15);
-    let ground = 0, slip = 0; const wv = [];
+    // Engine and gearbox: pull follows the rev range, drops while changing gear, and the engine slows the car when you lift off.
+    const E = c.eng, geared = c.V.gears > 1, ev = spin(E, c.V, abs(vf) * (1 + (c.spun || 0) * .25), c.top * 1.02, c.gasK > .1, dt, false); if (ev) c.shift = ev;
+    const pull = (geared ? 1.1 - 2.2 * (E.rev - .78) ** 2 : 1) * (E.wait > 0 && geared ? hot ? .6 : .25 : 1);
+    if (c.gasK > 0) a = min(c.acc * (hot ? 1.55 : 1), pow / max(6, abs(vf))) * pull * c.gasK * (c.emp ? .12 : 1);
+    if (!inp.brake && vf > 1) a -= (1 - c.gasK) * (.5 + 2.4 * E.rev * (geared ? 1 : .7));
+    const engine = !(inp.brake);
+    if (inp.brake) a = vf > 1 ? -17 * c.brakeK : this.live ? (vf > -13 ? -6 * c.brakeK : 0) : -cl(vf * 20, -15, 15);
+    let ground = 0, slip = 0, need = 0, have = 0; const wv = [];
     for (let i = 0; i < 4; i++) {
       const front = i < 2, o = rot(q, i % 2 ? -HW : HW, 0, front ? FZ : -FZ), p = [c.x + o[0], c.y + o[1], c.z + o[2]], rd = T.locate(p[0], p[2], c.loc.i);
       const nl = hypot(rd.slope, 1), n = [-(rd.slope * rd.tx) / nl, 1 / nl, -(rd.slope * rd.tz) / nl]; n[0] += rd.tz * rd.bank; n[2] -= rd.tx * rd.bank; // road normal from slope and banking
       const d = (p[1] - rd.y) * n[1], comp = SAG - d; wv[i] = d; if (comp <= 0 || up[1] < .3) continue; ground++;
       const r = [p[0] - com[0], p[1] - com[1], p[2] - com[2]], vp = [c.vx + w.y * r[2] - w.z * r[1], c.vy + w.z * r[0] - w.x * r[2], c.vz + w.x * r[1] - w.y * r[0]], vn = vp[0] * n[0] + vp[1] * n[1] + vp[2] * n[2];
-      const load = max(0, m / 4 * (SK * comp + (comp > .22 ? (comp - .22) * 900 : 0) - SD * vn)), Nf = min(load, m * G * 1.4) * .5 + N0 * .5;
+      const load = max(0, m / 4 * (SK * comp + (comp > .22 ? (comp - .22) * 900 : 0) - SD * vn)), Nf = min(load, m * G * 1.6) * .85 + N0 * .15; // weight really moves between the tyres
       const s = front ? st : 0, sx = fx * cos(s) + fz * sin(s), sz = fz * cos(s) - fx * sin(s), lx = sz, lz = -sx; // wheel forward, and its left
       const long = vp[0] * sx + vp[2] * sz, side = vp[0] * lx + vp[2] * lz, al = atan2(side, max(3, abs(long)));
-      const grip = mu * (front ? 1 : c.drifting ? .62 : 1.12) * Nf, share = a > 0 ? (front ? 1 - c.st.drive : c.st.drive) / 2 : front ? .32 : .18;
-      const fxl = cl(a * m * share, -grip * .95, grip * (c.drifting ? .75 : .72)); let fy = -grip * sin(1.42 * atan(12 * al)) * max(.45, sqrt(max(0, 1 - (fxl / grip) ** 2))); fy = cl(fy, -abs(side) * m / dt * .12, abs(side) * m / dt * .12);
-      if (!front) slip = max(slip, abs(side)); const pt = [p[0] + up[0] * .2, p[1] + up[1] * .2, p[2] + up[2] * .2];
+      const grip = mu * (front ? 1 : c.drifting ? .62 : 1.1) * Nf * cl(1.1 - .1 * Nf / N0, .8, 1.08), share = engine ? (front ? 1 - c.st.drive : c.st.drive) / 2 : front ? .32 : .18; // a loaded tyre gains a little less than it carries
+      if (engine && a > 0 && share) { need += a * m * share; have += grip; }
+      const fxl = cl(a * m * share, -grip * .95, grip * (c.drifting ? .75 : .8)); let fy = -grip * sin(1.42 * atan(12 * al)) * max(.45, sqrt(max(0, 1 - (fxl / grip) ** 2))); fy = cl(fy, -abs(side) * m / dt * .12, abs(side) * m / dt * .12);
+      if (!front) slip = max(slip, abs(side)); const pt = [p[0] + up[0] * .06, p[1] + up[1] * .06, p[2] + up[2] * .06]; // tyres pull at the road, below the centre of mass: the body rolls, dives and squats by itself
       push([n[0] * load + sx * fxl + lx * fy, n[1] * load, n[2] * load + sz * fxl + lz * fy], pt);
     }
-    c.susp = wv; c.slip = ground > 1 ? slip : 0; const on = ground / 4;
-    const cd = c.pow / c.top ** 3 * (c.draft > .3 ? .72 : 1), dr = v * v * cd + (verge && on ? 1.6 + v * .035 : .12) + (inp.gas ? 0 : .8) + (v > top ? (v - top) * .5 * (hot ? .55 : 1) : 0) + (c.emp ? 3 : 0) + (c.dragT ? c.dragT : 0) + (v > 14 ? zd : 0); c.dragT = 0;
+    c.spun = have ? cl(need / have - 1, 0, 1) : 0; c.susp = wv; c.slip = ground > 1 ? max(slip, c.spun > .04 && v < 30 ? 3 + c.spun * 4 : 0) : 0; const on = ground / 4;
+    const cd = c.pow / c.top ** 3 * (c.draft > .3 ? .72 : 1), dr = v * v * cd + (verge && on ? 1.6 + v * .035 : .12) + (v > top ? (v - top) * .5 * (hot ? .55 : 1) : 0) + (c.emp ? 3 : 0) + (c.dragT ? c.dragT : 0) + (v > 14 ? zd : 0); c.dragT = 0;
     if (v > .3) { F[0] -= c.vx / v * dr * m; F[2] -= c.vz / v * dr * m; }
     if (on) { // Steering help: ask for a sensible yaw rate, hold drifts below about 50 degrees.
       // beta follows the stick in a drift; otherwise the car is eased back in line with where it is going.
       const line = mu * (G + .0022 * v * v) / max(9, v), want = c.drifting ? -c.steer * line * .85 + 4.5 * (beta - c.steer * .62) : -c.steer * min(1.5, line * .95) * cl(vf / 5, -1, 1) + (abs(beta) > .12 ? 3.2 * (beta - sign(beta) * .12) : 0);
-      if (!c.out) M[1] += m * 1.75 * (cl(want, -2.8, 2.8) - w.y) * (c.drifting ? 8 : 6) * on * (c.slick ? .2 : 1);
+      if (!c.out) M[1] += m * 1.75 * (cl(want, -2.8, 2.8) - w.y) * (c.drifting ? 8 : 1.6 + 5 * min(1, abs(beta) / .28)) * on * (c.slick ? .2 : 1);
       F[1] -= m * .0022 * v * v * on; M[0] -= m * w.x * 1.2; M[2] -= m * w.z * 1.2;
       if (c.drifting && v > 14) { c.tank = min(1, c.tank + dt * .017 * min(10, abs(vl))); if (inp.gas) { const p = min(6, abs(sin(beta)) * 8.5), q = -c.steer * 7; F[0] += (c.vx * p + c.vz * q) / v * m; F[2] += (c.vz * p - c.vx * q) / v * m; } }
     } else if (!c.out) { // In the air: settle level instead of tumbling, with a little steering.
@@ -182,7 +191,7 @@ export class Race {
   settle(c) {
     const T = this.track, was = c.air0 || 0; this.read(c); const dx = c.vx - c.pre[0], dy = c.vy - c.pre[1], dz = c.vz - c.pre[2], fl = hypot(dx, dz), hit = fl + max(0, abs(dy) - 6);
     const foe = hit > .8 && this.prey(c, 5.4), slammed = foe && foe.local && foe.slam > 0 && !c.slam; if (foe && c.slam > .05) { c.slam = .05; if (!foe.local) { this.emit('slammed', foe, c); this.send({ k: 'bash', id: c.id, to: foe.id }); } } // the attacker's game decides; the friend's game applies it
-    if (c.noise <= 0 && hit > (slammed ? .8 : 2.6) && hit > c.hitMax * 1.4 && !c.out && this.live) { const a = min(45, (hit - 1.8) * 1.9), d = unrot(c.q, -dx, -dy * .3, -dz); c.hitCd = .22; c.hitMax = hit; if (c.shield > 0) { c.shield = max(0, c.shield - 2.5); this.emit('blocked', c); } else {
+    if (c.noise <= 0 && hit > (slammed ? .8 : 2.6) && hit > c.hitMax * 1.4 && !c.out && this.live) { const a = cl((hit - 1.8) * 1.9, .5, 45), d = unrot(c.q, -dx, -dy * .3, -dz); c.hitCd = .22; c.hitMax = hit; if (c.shield > 0) { c.shield = max(0, c.shield - 2.5); this.emit('blocked', c); } else {
         // Car against car: whoever drove into the other comes off better, and a slam much better.
         let k = 1; if (foe) {
           const X = foe.x - c.x, Z = foe.z - c.z, l = hypot(X, Z) || 1, mine = c.pre[0] * X + c.pre[2] * Z, his = -(foe.vx * X + foe.vz * Z); this.blame(c, foe.id); k = slammed ? max(1.7, 12 / a) : c.slam ? .3 : mine > his ? .75 : 1.1;
@@ -240,7 +249,7 @@ export class Race {
   think(c, target) {
     const T = this.track, a = c.ai, v = speed(c), n = Math.floor(c.s / T.DS), dt = H, gap = target - c.prog, band = cl(gap / 260, -.09, .1); a.t -= dt; if (a.t < 0) { a.t = 1 + rnd() * 2.5; a.wob = (rnd() - .5) * 5; }
     if (!((a.n = (a.n || 0) + 1) % 6) || !a.out) { // plan at 20 Hz
-      let k = 0; a.vmax = 200; for (let d = 6, i = 0; d < 150; d += 8, i++) { const q = abs(T.K[(n + Math.floor(d / T.DS)) % N]); if (i < 8) k += T.K[(n + Math.floor(d / T.DS)) % N] / 8; const mu = c.mu * (T.def.id === 'frost' ? .93 : 1) * .93, vc = sqrt(mu * G / max(.0012, q - mu * .0022)); a.vmax = min(a.vmax, sqrt(vc * vc + 2 * 11 * max(0, d - 8))); } a.k = abs(k);
+      let k = 0; a.vmax = 200; for (let d = 6, i = 0; d < 150; d += 8, i++) { const q = abs(T.K[(n + Math.floor(d / T.DS)) % N]); if (i < 8) k += T.K[(n + Math.floor(d / T.DS)) % N] / 8; const mu = c.mu * (T.def.id === 'frost' ? .93 : 1) * .87, vc = sqrt(mu * G / max(.0012, q - mu * .0022)); a.vmax = min(a.vmax, sqrt(vc * vc + 2 * 11 * max(0, d - 8))); } a.k = abs(k);
       let lat = cl(-k * 420, -.62, .62) * T.half + a.wob * .6; if (!c.item) { const o = this.orbs.find(o => !o.off && T.wrap(o.s - c.s) > 8 && T.wrap(o.s - c.s) < 55 && abs(o.lat - c.loc.lat) < 4); if (o) lat = o.lat; }
       if (c.tank < .4) { const o = this.cans.find(o => !o.off && T.wrap(o.s - c.s) > 10 && T.wrap(o.s - c.s) < 60); if (o) lat = o.lat; }
       if (c.tank > .5 && !c.slamCd && rnd() < .03 && this.prey(c, 4.5)) this.slam(c);

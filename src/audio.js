@@ -46,8 +46,8 @@ export function quiet() { for (const o of live.values()) kill(o); live.clear(); 
 export function engines(dt, w) {
   if (!ac) return; const t = ac.currentTime, T = (p, v, k = .06) => p.setTargetAtTime(v, t, k), me = w.me; for (const c of w.cars) {
     const mine = c === me; let o = live.get(c.id); if (!o) { o = voice(c.cfg.body in VOICES ? c.cfg.body : 0, mine); live.set(c.id, o); }
-    const v = Math.hypot(c.vx, c.vy, c.vz), gas = mine ? !!w.gas : w.free || v > o.v - dt * 1.5; o.v = v; const ev = spin(o.s, o.V, v, c.top * 1.02, gas, dt, w.free && (mine || Math.sin(t * 1.7 + o.i) > .3) ? 1 : 0);
-    const dx = c.vis.x - w.cam.x, dz = c.vis.z - w.cam.z, d = Math.max(1, Math.hypot(dx, dz)), vol = c.out > 0 ? 0 : mine ? 1 : cl(9 / (d + 5), 0, .8) * cl((170 - d) / 60, 0, 1), closing = mine ? 0 : ((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / d;
+    const v = Math.hypot(c.vx, c.vy, c.vz), gas = mine ? !!w.gas : w.free || v > o.v - dt * 1.5; o.v = v; const own = c.local && !w.free && c.eng.rev !== undefined; if (own) o.s = c.eng; /* hear the gearbox that really drives the wheels */ const ev = own ? c.shift : spin(o.s, o.V, v, c.top * 1.02, gas, dt, w.free && (mine || Math.sin(t * 1.7 + o.i) > .3) ? 1 : 0);
+    if (own) c.shift = null; const dx = c.vis.x - w.cam.x, dz = c.vis.z - w.cam.z, d = Math.max(1, Math.hypot(dx, dz)), vol = c.out > 0 ? 0 : mine ? 1 : cl(9 / (d + 5), 0, .8) * cl((170 - d) / 60, 0, 1), closing = mine ? 0 : ((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / d;
     if (mine || vol > .02) setRev(o, o.s.rev * (c.boosting ? 1.05 : 1) + (c.slip > 3 ? .05 : 0), gas, cl(1 - closing / 200, .75, 1.35)); o.cut = Math.max(0, o.cut - dt); T(o.g.gain, vol * w.vol * (o.cut ? .25 : 1) * (gas ? .62 : .34) * (.6 + o.s.rev * .5) * (c.boosting ? 1.15 : 1), .03); if (!mine) T(o.pan.pan, cl((dx * w.dir.z - dz * w.dir.x) / d * -1, -.85, .85));
     // Shifts cut the power for a moment and bang; lifting off dumps the turbo and crackles.
     const heard = vol * w.vol, pops = n => { for (let i = 0; i < n; i++) { const at = i * .07 + Math.random() * .05; crack(heard * (.25 + Math.random() * .3), t + at, o.V.res[0]); } if (n) w.bang(c, n / 6); };

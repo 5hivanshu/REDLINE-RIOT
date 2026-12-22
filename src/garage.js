@@ -62,7 +62,7 @@ export function buildCar(cfg, { lod = false } = {}) {
   const L = size[2] * cfg.l, W = size[0] * cfg.w, sh = flat(W * 1.5, L * 1.24, { color: '#000', map: underTex(), opacity: .96, ...SHADE }, .04, 3), g = flat(W * 1.9, L * 1.35, { color: C(cfg.glow).multiplyScalar(.3), ...LIGHT }, .05, 2);
   const fm = flameMat(TRAILC[cfg.trail]), fg = new THREE.SpriteMaterial({ map: glowTex(), color: C('#ffd2a0').multiplyScalar(1.6), transparent: true, depthWrite: false, ...LIGHT }), flames = [.36, -.36].map(x => { const f = new THREE.Mesh(flameGeo, fm); f.position.set(x * cfg.w, .36, -L / 2 + .12); const s = new THREE.Sprite(fg); s.scale.setScalar(.5); f.add(s); f.visible = false; tilt.add(f); return f; }); // cone of fire plus a hot soft glow at the pipe
   const bub = new THREE.Mesh(bubbleGeo, bubbleMat()); bub.scale.set(W * .85, 1.35, L * .66); bub.position.y = .6; bub.visible = false; bub.renderOrder = 5; root.add(bub);
-  let roll = 0, pitch = 0, vPrev = 0, sq = 0, dn = 0, glowK = .3, bk = 0, sc = 1; const q = new THREE.Quaternion();
+  let sq = 0, dn = 0, glowK = .3, bk = 0, sc = 1; const q = new THREE.Quaternion();
   return {
     root, cfg, done, size, mats, land(k = 1) { sq = min(1, k); },
     /** Crumple the panel facing direction d (car space); a = damage points. */
@@ -71,12 +71,12 @@ export function buildCar(cfg, { lod = false } = {}) {
     lights(k) { glowK = k; }, headOn(on) { mats.light.emissiveIntensity = on ? 5 : .7; },
     /** Pose from simulation state: c.vis is the interpolated transform. */
     sync(c, dt, t) {
-      const p = c.vis, v = c.vx * sin(c.h) + c.vz * Math.cos(c.h), f = min(1, abs(v) / 70), e = 1 - exp(-12 * dt); root.position.set(p.x, p.y, p.z); root.quaternion.copy(q.set(p.q.x, p.q.y, p.q.z, p.q.w));
-      const ac = max(-40, min(40, (v - vPrev) / max(dt, .001))); vPrev = v; roll += (c.steer * f * .045 - roll) * e; pitch += (-ac * .0011 - pitch) * e * .5; sq *= exp(-8 * dt); tilt.rotation.set(pitch, 0, roll); tilt.position.y = sin(t * 47 + c.slot * 9) * .004 * f - sq * .07;
+      const p = c.vis, v = c.vx * sin(c.h) + c.vz * Math.cos(c.h), f = min(1, abs(v) / 70); root.position.set(p.x, p.y, p.z); root.quaternion.copy(q.set(p.q.x, p.q.y, p.q.z, p.q.w));
+      sq *= exp(-8 * dt); tilt.position.y = sin(t * 47 + c.slot * 9) * .004 * f - sq * .07;
       const want = c.titan > 0 ? 1.35 : 1; sc += (want - sc) * min(1, 7 * dt); root.scale.setScalar(sc);
       for (const w of wheels) {
         w.piv.position.y = w.y + max(-.16, min(.13, -(c.susp?.[w.i] ?? 0))); if (w.front) w.piv.rotation.y = (c.wheel ?? 0) * 1;
-        if (w.shoe) { w.k = (w.k ?? 0) + dt * v * .55; const s = w.k + w.ph, o = min(1, f * 4); w.sp.rotation.x = -sin(s) * .75 * o; w.sp.position.set(0, max(0, Math.cos(s)) * .28 * o, sin(s) * .38 * o); } else w.sp.rotation.x += v * dt / w.r;
+        if (w.shoe) { w.k = (w.k ?? 0) + dt * v * .55; const s = w.k + w.ph, o = min(1, f * 4); w.sp.rotation.x = -sin(s) * .75 * o; w.sp.position.set(0, max(0, Math.cos(s)) * .28 * o, sin(s) * .38 * o); } else w.sp.rotation.x += c.brakeK > .9 && c.slip > 3 ? 0 : v * (1 + (w.front ? 0 : (c.spun || 0) * 1.5)) * dt / w.r;
       }
       const br = c.braking || c.out > 0; bk += ((br ? 6 : 1.1) - bk) * min(1, dt * 14); mats.tail.emissiveIntensity = bk; if (rear) rear.material.emissiveIntensity = bk * 1.5;
       const hot = c.boosting || c.nitro || c.bang > t; for (const m of flames) { m.visible = !!hot; m.scale.set(1, 1, .8 + Math.random() * .5); }
