@@ -12,7 +12,7 @@ import { SUN, uN } from './world.js';
 import { lite } from './tier.js';
 
 const V = (...a) => new THREE.Vector3(...a);
-const DEPTH = 'uniform highp sampler2D tDepth; uniform mat4 uInv; vec3 P(vec2 u){ vec4 v=uInv*vec4(vec3(u,texture2D(tDepth,u).x)*2.-1.,1.); return v.xyz/v.w; }', VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
+const DEPTH = 'uniform highp sampler2D tDepth; uniform mat4 uInv; vec3 P(vec2 u){ vec2 n=u*2.-1.; return vec3(n.x*uInv[0].x+uInv[3].x,n.y*uInv[1].y+uInv[3].y,uInv[3].z)/(uInv[2].w*(texture2D(tDepth,u).x*2.-1.)+uInv[3].w); /* the inverse projection is mostly zeros, and this runs dozens of times a pixel */ }', VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 /** Soft contact shadows at half resolution: 16 rotated patterns, then a 4x4 depth-aware blur that removes the pattern again. */
 class Occlusion extends Pass {
   constructor(camera, n) {
@@ -116,7 +116,7 @@ export function makePost(renderer, scene, camera, quality) {
     },
     comp, bloom, grade, set glow(v) { bloom.enabled = v; grade.uniforms.tGlow.value = v ? bloom.renderTargetsHorizontal[0].texture : null; },
     dispose() { for (const p of comp.passes) p.dispose?.(); if (occ) { occ.a.dispose(); occ.b.dispose(); occ.ao.dispose(); occ.blur.dispose(); occ.q.dispose(); } for (const t of [comp.renderTarget1, comp.renderTarget2]) t.depthTexture?.dispose(); comp.dispose(); },
-    /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (occ) occ.enabled = v < 2; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); const b = lite ? 4 : 2; bloom.setSize(w * pr / b, h * pr / b); },
+    /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (occ) occ.enabled = v < 2; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); const b = quality > 1 ? 2 : 4; bloom.setSize(w * pr / b, h * pr / b); },
   };
 }
 const hazeC = new THREE.Color();

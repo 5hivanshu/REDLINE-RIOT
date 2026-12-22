@@ -41,7 +41,7 @@ export function createReplay(race, me, { low = false } = {}) {
       const near = play.t - best.t, pace = calm ? 1 : near > -.25 && near < .55 ? .28 : near >= .55 ? .7 : 1, was = play.t; play.t += dt * pace; play.at += dt; if (play.t >= best.to) { play.t = best.to; play.hold += dt; if (play.hold > .5) return -1; }
       kept.at(play.t, ghosts, shots); for (const g of ghosts) { g.loc = T.locate(g.x, g.z, g.loc.i); g.slip = g.drifting ? 6 : 0; g.bang = 0; } for (const e of best.log) if (e.t > was && e.t <= play.t) show(e, ghosts.find(g => g.id === e.id)); return play.t - was;
     },
-    get items() { return { missiles: shots, hazards: race.hazards, cars: ghosts }; },
+    /** The race as the scenery sees it, with the doubles and shots of the clip. */ items: Object.create(race, { missiles: { value: shots }, cars: { value: ghosts } }),
     /** From the roadside, behind the attacker, then slowly round the impact. */
     camera(cam, calm) {
       const a = ghosts.find(g => g.id === best.a), b = ghosts.find(g => g.id === best.b), near = play.t - best.t, lead = best.t - best.from, safe = (x, y, z, i) => { const q = T.locate(x, z, i), w = T.wall - 1.2, s = Math.abs(q.lat) > w ? T.at(q.s, cl(q.lat, -w, w)) : { x, z, y: q.y }; cam.position.set(s.x, max(y, s.y + .7), s.z); };

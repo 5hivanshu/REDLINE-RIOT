@@ -14,7 +14,7 @@ export function hold(why, v) { held[v ? 'add' : 'delete'](why); if (v) globalThi
 export function levels(v, mute) { Object.assign(vol, v); on = !mute; if (!on) globalThis.speechSynthesis?.cancel(); if (!ac) return; for (const [g, x] of [[master, on ? .75 * vol.all : 0], [enW, vol.engine], [enM, vol.engine], [fxW, vol.effects], [fxM, vol.effects], [muM, vol.music]]) g.gain.setTargetAtTime(x, ac.currentTime, .05); }
 /** Browsers only allow sound after a click or key press, so call this from one. */
 export function unlock() {
-  if (ac) { if (ac.state === 'suspended' && !held.size) ac.resume(); return; }
+  if (ac) { if (ac.state !== 'running' && !held.size) ac.resume(); /* Safari also has 'interrupted', after a call */ return; }
   ac = new AudioContext(); comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .16; 
   const soft = ac.createWaveShaper(), half = ac.createGain(); half.gain.value = .5; soft.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2) * .95); comp.connect(half); half.connect(soft); soft.connect(ac.destination); out = soft; // blasts round off instead of clipping
   master = G(on ? .75 * vol.all : 0, comp);

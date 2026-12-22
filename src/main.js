@@ -1,4 +1,4 @@
-import { coarse, lite } from './tier.js';
+import { coarse, ios, lite } from './tier.js';
 import { createDrama, calm, setCalm } from './drama.js';
 import { brighten, makeTuner, usual } from './fit.js'; import { icon } from './icons.js';
 import { wheelArt } from './wheels.js';
@@ -30,7 +30,7 @@ import { createCombat } from './combat.js';
 const $ = s => document.querySelector(s), el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
 const store = makeStore(), opts = cleanSettings(store.get('opts', null), store.get('gfx', null)); setCalm(opts.calm);
 const pick = a => a[Math.floor(Math.random() * a.length)], V = (...a) => new THREE.Vector3(...a), cl = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), base = import.meta.env.BASE_URL;
-document.body.classList.toggle('coarse', coarse);
+document.body.classList.toggle('coarse', coarse); document.body.classList.toggle('ios', ios); for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, e => e.preventDefault()); // Safari pinches the page even when told not to
 let asking = false; const veil = (on, t) => { if (asking) return; if (t) $('#loadt').textContent = t; $('#load').classList.toggle('off', !on); }, breathe = () => new Promise(r => setTimeout(r, 40)), stop = (h, p) => { $('#load').replaceChildren(el('b', { textContent: h }), el('p', { textContent: p })); };
 
 /** Say what is really happening now, and let it reach the screen before the heavy work starts. */
@@ -58,8 +58,9 @@ const budget = () => Math.min(devicePixelRatio, Math.max(lite ? Math.min(.7, pro
 const saved = [store.get('fit5', null)].find(f => f && f.q === quality && 'reach' in f === lite && Date.now() - f.t < 864e5), low = lite ? .55 : .68, fit = { eco: lite ? 2 : saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, low, 1) : 1, ...(lite && { reach: saved ? cl(+saved.reach || 1, .5, 1) : 1 }) };
 const auto = () => opts.gfx === 'auto', manual = () => { if (!auto()) Object.assign(fit, { eco: lite ? 2 : prof.eco, k: 1 }, lite && { reach: prof.far < .6 ? .5 : prof.far < 1 ? .75 : 1 }); }; manual();
 let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight, tune = makeTuner(fit, low);
-function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, prof.least, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-addEventListener('resize', () => refit = true); resize(); const suit = () => { post.eco = fit.eco; if (lite) world.reach = fit.reach; }; suit(); fx.share = prof.part; post.glow = prof.bloom;
+const view = $('#gl'); // measured, not taken from the window: Safari reports the old window size for a moment after turning the phone
+function resize() { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, prof.least, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const refresh0 = () => { refit = true; if (scrollX || scrollY) scrollTo(0, 0); }; for (const n of ['resize', 'orientationchange', 'pageshow']) addEventListener(n, refresh0); globalThis.visualViewport?.addEventListener('resize', refresh0); new ResizeObserver(refresh0).observe(view); if (ios) addEventListener('focusout', () => setTimeout(refresh0, 80)); /* the keyboard leaves the page pushed up */ resize(); const suit = () => { post.eco = fit.eco; if (lite) world.reach = fit.reach; }; suit(); fx.share = prof.part; post.glow = prof.bloom;
 let rebuild = false;
 /** Take over a new picture setting on the spot. The scenery itself is rebuilt only in the garage, never under a running race. */
 function picture() {
@@ -258,7 +259,7 @@ $('#gl').addEventListener('wheel', e => { if (state === 'menu') zoom = cl(zoom +
 const click = (s, f) => $(s).addEventListener('click', () => { au.unlock(); au.sfx('click'); f(); });
 // Phones play sideways: go full screen and turn the picture where the browser allows it (iPhones don't, so there the reminder does the job).
 const upright = matchMedia('(orientation:portrait) and (max-width:600px)'), sideways = async () => { if (!coarse) return; try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch {} };
-click('#flip', sideways); if (!document.documentElement.requestFullscreen) $('#flip').hidden = true;
+click('#flip', sideways); if (!document.documentElement.requestFullscreen) { $('#flip').hidden = true; $('#home').append(el('p', { id: 'a2hs', hidden: !ios || navigator.standalone, textContent: 'Full screen on iPhone: tap Share, then Add to Home Screen.' })); }
 click('#solo', () => { sideways(); solo(); }); click('#host', () => { sideways(); msg(''); net.host(cfg, arena); drawLobby([]); }); click('#start', hostStart); click('#leave', () => { net.leave(); $('#lag').textContent = $('#ping').textContent = ''; drawLobby([]); msg(''); }); click('#quit', quit);
 click('#clip', () => { $('#results').hidden = true; combat.play(() => { $('#results').hidden = false; results(); }); }); click('#skip', () => combat.skip());
 click('#again', () => { if (!net.role) solo(); else if (net.role === 'host') { net.back(); toMenu(); } });

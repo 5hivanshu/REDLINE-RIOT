@@ -1,1 +1,1 @@
-{"version":"0.0.1","configurations":[{"name":"game","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"port":5173}]}
+{"version":"0.0.1","configurations":[{"name":"game","runtimeExecutable":"npm","runtimeArgs":["run","dev"],"port":5173},{"name":"phase1","runtimeExecutable":"node","runtimeArgs":["node_modules/vite/bin/vite.js","C:/Users/honey/AppData/Local/Temp/claude/s/546868531628/scratchpad/old","--port","5174","--strictPort"],"port":5174}]}
