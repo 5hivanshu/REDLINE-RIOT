@@ -13,3 +13,8 @@ test('settings of any age become valid', () => {
 });
 test('keys: a clash is refused, a free key is taken', () => { const k = structuredClone(KEYS); assert.match(bind(k, 'gas', 0, 'KeyE'), /Use skill/); assert.match(bind(k, 'gas', 0, 'Escape'), /needed/); assert.deepEqual(k, KEYS); assert.equal(bind(k, 'gas', 0, 'KeyI'), ''); assert.equal(k.gas[0], 'KeyI'); assert.equal(bind(k, 'gas', 0, 'KeyI'), ''); });
 test('each profile costs at least as much as the one below', () => { const p = Object.values(PROFILES); for (let i = 1; i < p.length; i++) for (const k of ['q', 'px', 'part', 'far', 'sh']) assert.ok(p[i][k] >= p[i - 1][k]); });
+test('a saved screen layout can never push a control out of reach', async () => {
+  const { cleanHud, keepIn } = await import('../src/touch.js'); assert.deepEqual(cleanHud(null), { size: 1, alpha: 1, sens: 1, scale: 1, map: 1, left: false, compact: false, at: {} });
+  const h = cleanHud({ size: 99, alpha: 0, sens: NaN, left: 1, at: { wheel: [5, -5], riot: ['x', 1], nope: [0, 0] } }); assert.equal(h.size, 1.3); assert.equal(h.alpha, .3); assert.equal(h.sens, 1); assert.equal(h.left, false); assert.deepEqual(h.at, { wheel: [.8, -.8] });
+  assert.deepEqual(keepIn({ left: 20, right: 120, top: 200, bottom: 300 }, -500, 500, 667, 375), [-16, 71]); assert.deepEqual(cleanSettings({ hud: { size: 1.2 } }).hud.size, 1.2);
+});

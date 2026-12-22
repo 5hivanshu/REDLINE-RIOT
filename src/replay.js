@@ -21,12 +21,14 @@ export function createTape(n, secs = SECS) {
     copy(o) { const r = o.raw; a.set(r.a); T.set(r.T); head = r.head; len = r.len; }, get raw() { return { a, T, head, len }; }, clear() { head = len = 0; },
   }; return tape;
 }
+/** The angles a viewer can choose; the first is the director's own cut. */
+export const ANGLES = ['Film', 'Chase', 'Orbit', 'Above'];
 /** race, me = your car. low = weak machine: shorter clips. */
 export function createReplay(race, me, { low = false } = {}) {
   const n = race.cars.length, live = createTape(n), kept = createTape(n), log = [], T = race.track; let best = null, open = null, play = null;
   const ghosts = race.cars.map(c => ({ id: c.id, cfg: c.cfg, slot: c.slot, st: c.st, top: c.top, live: c, susp: [0, 0, 0, 0], loc: c.loc, slip: 0, steer: 0, vy: 0, emp: 0, rail: 0, well: 0, shield: 0, hook: 0, eng: c.eng, vis: { x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 } } })), shots = [];
   const R = {
-    ghosts, get playing() { return !!play; }, get clip() { return best; }, log, get bytes() { return live.bytes + kept.bytes; },
+    ghosts, /** Which of ANGLES is on. */ angle: 0, get playing() { return !!play; }, get clip() { return best; }, log, get bytes() { return live.bytes + kept.bytes; },
     /** Something visible happened; it is shown again at the same moment. */
     note(k, c, d) { log.push({ t: race.t, k, id: c.id, d }); if (log.length > EVENTS) log.shift(); },
     /** A moment worth keeping. The clip is cut once what follows it is on tape too. */
@@ -45,6 +47,9 @@ export function createReplay(race, me, { low = false } = {}) {
     /** From the roadside, behind the attacker, then slowly round the impact. */
     camera(cam, calm) {
       const a = ghosts.find(g => g.id === best.a), b = ghosts.find(g => g.id === best.b), near = play.t - best.t, lead = best.t - best.from, safe = (x, y, z, i, of = a) => { if (T.open) { const p = of.vis; let k = 1; for (; k > .25; k -= .15) if (!T.inside(p.x + (x - p.x) * k, y, p.z + (z - p.z) * k)) break; cam.position.set(p.x + (x - p.x) * k, y, p.z + (z - p.z) * k); return; } const q = T.locate(x, z, i), w = T.wall - 1.2, s = Math.abs(q.lat) > w ? T.at(q.s, cl(q.lat, -w, w)) : { x, z, y: q.y }; cam.position.set(s.x, max(y, s.y + .7), s.z); };
+      const f = near < 0 ? a : b; if (R.angle === 1) { safe(f.vis.x - sin(f.h) * 7.5, f.vis.y + 2.4, f.vis.z - cos(f.h) * 7.5, f.loc.i, f); cam.fov = 60; cam.lookAt(f.vis.x + sin(f.h) * 6, f.vis.y + .9, f.vis.z + cos(f.h) * 6); return; }
+      if (R.angle === 2) { const w = f.h + 2 + (calm ? 0 : play.at * .5); safe(f.vis.x + sin(w) * 8, f.vis.y + 2.1, f.vis.z + cos(w) * 8, f.loc.i, f); cam.fov = 50; cam.lookAt(f.vis.x, f.vis.y + .7, f.vis.z); return; }
+      if (R.angle === 3) { cam.position.set(f.vis.x - sin(f.h) * 9, f.vis.y + 21, f.vis.z - cos(f.h) * 9); cam.fov = 50; cam.lookAt(f.vis.x, f.vis.y, f.vis.z); return; }
       if (near < -lead * .52) { play.post ??= (() => { if (T.open) { for (let i = 0; i < 9; i++) { const w = a.h + 1.1 + i * .7, x = a.x + sin(w) * 13, z = a.z + cos(w) * 13; if (!T.inside(x, a.y + 2, z, 1)) return { x, y: a.y + 2.2, z }; } return { x: a.x, y: a.y + 5, z: a.z + 5 }; } const v = hypot(a.vx, a.vz), q = T.at(a.loc.s + v * lead * .34, (a.loc.lat > 0 ? -1 : 1) * (T.wall - 1.4)); return { x: q.x, y: q.y + 1.3, z: q.z }; })(); cam.position.set(play.post.x, play.post.y, play.post.z); cam.fov = cl(1500 / max(12, hypot(a.x - play.post.x, a.z - play.post.z)), 22, 60); cam.lookAt(a.vis.x, a.vis.y + .7, a.vis.z); }
       else if (near < -.25) { const s = a.loc.i % 2 ? 1 : -1; safe(a.vis.x - sin(a.h) * 5.6 + cos(a.h) * 1.5 * s, a.vis.y + 1.25, a.vis.z - cos(a.h) * 5.6 - sin(a.h) * 1.5 * s, a.loc.i); cam.fov = 62; cam.lookAt(mix(a.vis.x, b.vis.x, .5) + sin(a.h) * 3, a.vis.y + .8, mix(a.vis.z, b.vis.z, .5) + cos(a.h) * 3); }
       else { play.o ??= { a: a.h + 2.3, t: play.at }; const w = play.o.a + (calm ? 0 : (play.at - play.o.t) * .42), r = 6.6; safe(b.vis.x + sin(w) * r, b.vis.y + 1.2, b.vis.z + cos(w) * r, b.loc.i, b); cam.fov = 48; cam.lookAt(b.vis.x, b.vis.y + .8, b.vis.z); }

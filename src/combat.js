@@ -4,7 +4,7 @@ import { LOCK, damageStage, stageTime } from './riotProfiles.js';
 import { createScraps } from './damage.js';
 import { createCombatAudio } from './combatAudio.js';
 import { createCombatHud } from './combatHud.js';
-import { createReplay } from './replay.js';
+import { ANGLES, createReplay } from './replay.js';
 const { sin, cos, hypot, max, min, exp, random: rnd } = Math, R = a => (rnd() - .5) * 2 * a, W = new THREE.Vector3();
 const LOOK = { boost: 'surge', brace: 'titan', phase: 'ghost', pulse: 'emp', fire: 'blaze', push: 'shock', puddle: 'oil' };
 /** o = { scene, fx, film, cam, pop, kick(shake), punch(fov), calm(), low(), slowmo } */
@@ -74,8 +74,10 @@ export function createCombat(o) {
     /** A moment a game mode wants to be remembered. */ mark(name, score, a, b) { if (tape && a) tape.mark(name, score, a, b); },
     results(chain) { hud.results(me, race, chain, tape.clip); },
     /** Play the best moment. end() is called when it is over or skipped. */
-    play(end) { if (!tape.start()) return; scraps.clear(); api.end = end; repaint(tape.before(tape.clip.from), tape.ghosts); document.body.classList.add('replay'); },
+    play(end) { tape.angle = 0; if (!tape.start()) return; scraps.clear(); api.end = end; repaint(tape.before(tape.clip.from), tape.ghosts); document.body.classList.add('replay'); },
+    /** From the start once more, while it plays. */ again() { tape.stop(); tape.start(); scraps.clear(); repaint(tape.before(tape.clip.from), tape.ghosts); },
     skip() { if (!tape?.playing) return; tape.stop(); scraps.clear(); repaint(tape.log, race.cars); document.body.classList.remove('replay'); api.end?.(); },
+    /** The next angle for the highlight; its name. */ angle() { tape.angle = (tape.angle + 1) % ANGLES.length; return ANGLES[tape.angle]; },
     /** One frame of the highlight; gives back how much race time it shows. */
     step(dt) { const d = tape.step(dt, (e, g) => { if (e.k === 'wreck') { film.blast(g.x, g.y, g.z, .6, g); o.boom(); } if (e.k === 'crash') { views.get(g.id)?.dent(e.d.d, e.d.a); fx.debris(g, e.d.d, min(14, 3 + e.d.a * .5)); o.crash(e.d.a); } visual(e.k, { ...g, arch: g.live.arch, prof: g.live.prof }, e.k === 'riot' ? g.live.prof : e.d); }, o.calm()); if (d < 0) { api.skip(); return 0; } tape.camera(cam, o.calm()); return max(1e-4, d); },
   };

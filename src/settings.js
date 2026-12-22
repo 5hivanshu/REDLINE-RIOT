@@ -1,4 +1,5 @@
 // Player settings: graphics profiles, sound levels, camera and keys. Everything read back from the browser is checked here, so an old or broken save can never stop the game.
+import { cleanHud } from './touch.js';
 /** Saved values. Falls back to memory when the browser gives no storage or it is full; an unreadable value is kept aside under "<key>.bad", never thrown away. */
 export function makeStore(get = () => globalThis.localStorage) {
   let ls = null; try { ls = get(); ls?.getItem('x'); } catch { ls = null; } const mem = new Map();
@@ -31,7 +32,7 @@ export function cleanSettings(s, old) {
   s = s && typeof s === 'object' ? s : {}; const v = s.vol && typeof s.vol === 'object' ? s.vol : {}, keys = structuredClone(KEYS), seen = new Set();
   if (s.keys && typeof s.keys === 'object') { const k = {}, taken = new Set(Object.values(s.keys).flat()), free = a => KEYS[a].some(c => !taken.has(c)) ? KEYS[a].filter(c => !taken.has(c)) : ['KeyG', 'KeyB', 'KeyN', 'KeyV', 'KeyT', 'KeyY'].filter(c => !taken.has(c)).slice(0, 1); /* saved before this action existed: never lose someone's own keys over it */ for (const a in KEYS) k[a] = (Array.isArray(s.keys[a]) ? s.keys[a] : free(a)).filter(c => typeof c === 'string' && c.length < 24 && !FIXED.test(c) && !seen.has(c) && seen.add(c)).slice(0, 2); if (Object.values(k).every(x => x.length)) Object.assign(keys, k); }
   return {
-    v: 1, gfx: s.gfx in PROFILES || s.gfx === 'auto' ? s.gfx : ['low', 'medium', 'high'][old] || 'auto', fps: FPS.includes(s.fps) ? s.fps : 0, mute: s.mute === true, blur: s.blur !== false, calm: typeof s.calm === 'boolean' ? s.calm : null, riotCam: ['cine', 'comp', 'still'].includes(s.riotCam) ? s.riotCam : 'cine',
+    v: 1, gfx: s.gfx in PROFILES || s.gfx === 'auto' ? s.gfx : ['low', 'medium', 'high'][old] || 'auto', fps: FPS.includes(s.fps) ? s.fps : 0, mute: s.mute === true, blur: s.blur !== false, calm: typeof s.calm === 'boolean' ? s.calm : null, riotCam: ['cine', 'comp', 'still'].includes(s.riotCam) ? s.riotCam : 'cine', hud: cleanHud(s.hud),
     vol: Object.fromEntries(['all', 'engine', 'effects', 'music', 'voice'].map(k => [k, num(v[k], 0, 1, 1)])), shake: num(s.shake, 0, 1.5, 1), dist: num(s.dist, .8, 1.5, 1), fov: num(s.fov, -12, 15, 0), keys,
   };
 }
