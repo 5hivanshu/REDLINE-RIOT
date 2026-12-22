@@ -1,28 +1,20 @@
 // Car paint. Every finish is computed from the position on the car (object space, metres), so it needs no UVs or texture files.
 import * as THREE from 'three';
+import { lite } from './tier.js';
 // The picture's alpha channel carries how mirror-like the road is (1 = not at all), so glows and shadows must add light without touching it.
 const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 export const LIGHT = { ...KEEP, blendDst: THREE.OneFactor }, SHADE = { ...KEEP, blendDst: THREE.OneMinusSrcAlphaFactor };
 export const time = { value: 0 };
 const C = c => new THREE.Color(c), DENTS = 6;
-const art = new Map(); /** Race graphics for a car's flanks: number roundel, sponsors, pinstripe. White = paint-contrast ink, alpha = where. */
-function livery(cfg) {
-  const p = C(cfg.paint), dark = p.r * .3 + p.g * .59 + p.b * .11 < .3, no = 1 + [...cfg.name + cfg.body].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 98, 7), key = no + '|' + dark + '|' + cfg.accent; if (art.has(key)) return art.get(key);
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d'), F = s => `italic 700 ${s}px "Barlow Condensed",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; const ink = dark ? '#eef0ee' : '#121316';
-  x.fillStyle = cfg.accent; for (const [y, h] of [[206, 14], [226, 5]]) x.fillRect(150, y, 724, h);
-  x.fillStyle = '#f2f2ee'; x.beginPath(); x.arc(512, 112, 70, 0, 7); x.fill(); x.strokeStyle = '#111'; x.lineWidth = 5; x.stroke(); x.fillStyle = '#111'; x.font = F(100); x.fillText(no, 506, 118);
-  x.fillStyle = ink; x.font = F(46); x.fillText('REDLINE', 330, 92); x.fillText('VOLTA', 690, 92); x.font = F(28); x.fillText('APEX TYRES', 330, 138); x.fillText('OCTANE 98', 690, 138);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (art.size > 24) { const [k, o] = art.entries().next().value; o.dispose(); art.delete(k); } art.set(key, t); return t;
-}
-
 const LIB = `
-uniform float uT,uSideK; uniform sampler2D uSide; uniform vec3 uC,uA; uniform mat3 normalMatrix; varying vec3 vP,vO; varying float vDent;
+uniform float uT,uDirt; uniform vec4 uDim; uniform vec3 uC,uA; uniform mat3 normalMatrix; varying vec3 vP,vO; varying float vDent;
 float h1(vec3 p){ p=fract(p*vec3(.1031,.11369,.13787)); p+=dot(p,p.yzx+19.19); return fract((p.x+p.y)*p.z); }
 vec3 h3(vec3 p){ return vec3(h1(p),h1(p+17.1),h1(p+41.7)); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fb(vec3 p){ return n3(p)*.55+n3(p*2.1+3.)*.28+n3(p*4.3+7.)*.17; }
 vec4 vor(vec3 p){ vec3 i=floor(p),f=fract(p),id=vec3(0.); float a=9.,b=9.; for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){ vec3 g=vec3(x,y,z); vec3 r=g+h3(i+g)*.9-f; float d=dot(r,r); if(d<a){ b=a; a=d; id=i+g; } else if(d<b) b=d; } return vec4(id,sqrt(b)-sqrt(a)); }
 vec2 pl(vec3 p,vec3 n){ n=abs(n); return n.y>max(n.x,n.z)*.8?p.xz:n.x>n.z?p.zy:p.xy; }
+float band(float a,float b,float x){ float w=fwidth(x)+1e-4; return smoothstep(a-w,a+w,x)*smoothstep(b+w,b-w,x); }
 vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.); }
 `;
 // Each finish may set: c colour, r roughness, m metalness, e light it gives off, b bump (object space). fd fades fine detail with distance.
@@ -55,7 +47,7 @@ const F = {
 };
 
 /** Uniforms shared by every material on one car: colours plus up to six dents (position, depth). */
-export const carUniforms = (cfg, side = false) => ({ uSide: { value: side ? livery(cfg) : null }, uSideK: { value: side ? 1 : 0 }, uT: time, uC: { value: C(cfg.paint) }, uA: { value: C(cfg.accent) }, uGhost: { value: 0 }, uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
+export const carUniforms = (cfg, mt) => ({ /** ride height, height, length, stripe design */ uDim: { value: mt ? new THREE.Vector4(mt.y0, mt.size[1], mt.size[2], [0, 3, 1, 2, 0, 3, 1, 3, 2][cfg.body - 14] ?? cfg.body % 4) : new THREE.Vector4() }, /** road dust, gathered while racing */ uDirt: { value: 0 }, uT: time, uC: { value: C(cfg.paint) }, uA: { value: C(cfg.accent) }, uGhost: { value: 0 }, uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
 const VERT = `uniform vec4 uDent[${DENTS}]; varying vec3 vP,vO; varying float vDent; float dn(vec3 p){ return sin(p.x*9.+p.y*5.)*sin(p.y*11.+p.z*4.)*sin(p.z*8.-p.x*6.); }\n`;
 const DENT = `vP=position; vO=normal; vDent=0.; for(int i=0;i<${DENTS};i++){ vec4 d=uDent[i]; if(d.w>0.){ float w=smoothstep(1.25,.0,distance(position,d.xyz)); transformed-=normalize(d.xyz*vec3(1.,.25,1.))*d.w*w*(.85+.4*dn(position)); transformed.y-=d.w*w*.18; vDent+=w*d.w; } }`;
 
@@ -66,8 +58,14 @@ export function dress(mat, u, finish = -1) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGhost;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(uGhost>0.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)<2.) discard;'); if (!painted) return;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LIB)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 P=vP,O=normalize(vO),c=diffuseColor.rgb,e=vec3(0.),b=vec3(0.); float r=roughness,m=metalness,coat=1.,fr=clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.,1.),fd=smoothstep(.03,.004,length(fwidth(P)));\n${code}
-        ${finish >= 0 && finish < 4 ? `c*=1.+(h1(floor(P*260.))-.5)*.5*fd; if(uSideK>.5){ vec4 dc=texture2D(uSide,vec2(.5-P.z*sign(P.x)/3.7,(P.y-.2)/.82)); float dk=dc.a*smoothstep(.5,.72,abs(O.x))*step(.2,P.y)*step(P.y,1.02)*step(abs(P.z),1.85); c=mix(c,dc.rgb,dk); m=mix(m,.05,dk); r=mix(r,.35,dk); }` : ''}
-        ${finish !== 5 ? 'c=mix(c,vec3(.075,.062,.05),smoothstep(.62,.16,P.y)*smoothstep(.3,.7,fb(P*vec3(5.,9.,5.)))*.55);' : ''}
+        ${finish < 4 ? `/* deep candy coat: bright where it faces you, dark and richer at the edges, with a fine sparkle */ ${finish === 0 ? 'c=mix(c*c*.55,c*1.12,smoothstep(.05,.75,fr));' + (lite ? '' : ' c*=1.+(h1(floor(P*520.))-.5)*.3*fd;') : ''}
+        if(uDim.y>0.){ float X=abs(P.x),k=0.,sl=P.z+P.y*.9,top=smoothstep(.2,.4,O.y);
+          if(uDim.w<.5) k=(band(.07,.24,X)+band(.275,.29,X))*top; else if(uDim.w<1.5) k=(band(.2,.5,P.x)+band(.15,.17,P.x)+band(.53,.55,P.x))*top;
+          else if(uDim.w<2.5){ vec2 q=pl(P,O)*vec2(9.,9.); q.x+=mod(floor(q.y),2.)*.5; float t=smoothstep(.1,-uDim.z*.5,P.z)*.37,d=length(fract(q)-.5),w=fwidth(q.x)+fwidth(q.y); w=min(w,.5); k=smoothstep(t+w,t-w,d+.02)*step(.001,t); }
+          else k=band(-1.25,-.82,sl)+band(-.74,-.69,sl)+band(-1.38,-1.33,sl);
+          k=clamp(k,0.,1.); c=mix(c,uA,k); m=mix(m,min(m,.15),k); r=mix(r,.42,k); coat*=1.-.65*k; /* satin stripes on gloss paint */ }` : ''}
+        ${finish !== 5 && finish !== 16 ? `if(uDim.y>0.){ /* gloss carbon along the sills, edged with a pinstripe */ float sy=uDim.x+uDim.y*(.2+.07*smoothstep(uDim.z*.1,-uDim.z*.45,P.z)),w=fwidth(P.y)+1e-4,sk=smoothstep(sy+w,sy-w,P.y),pn=band(sy,sy+.014,P.y); ${lite ? 'float wv=.5;' : 'vec2 q=pl(P,O)*46.; float wv=step(.5,fract((floor(q.x)+floor(q.y*.5+floor(q.x)*.5))*.5));'} c=mix(c,vec3(.012)+vec3(.03)*mix(.5,wv,fd),sk); c=mix(c,uA,pn); e*=1.-sk; r=mix(r,.3,sk); m=mix(m,.4,sk); b*=1.-sk; }` : ''}
+        ${lite ? '' : 'if(uDirt>.02) c=mix(c,vec3(.075,.062,.05),smoothstep(.7,.2,P.y)*smoothstep(.3,.7,fb(P*vec3(5.,9.,5.)))*uDirt);'}
         { float s=smoothstep(.02,.16,vDent*(.45+1.1*fb(P*13.))); float bare=smoothstep(.16,.34,vDent*(.3+1.3*fb(P*vec3(22.,40.,9.)))); c=mix(c,c*.5+.01,s*.5); e*=1.-s*.7; c=mix(c,vec3(.34,.33,.32),bare); r=mix(r,.55,s); m=mix(m,.8,bare); coat*=1.-s*.8; b+=(vec3(fb(P*8.),fb(P*8.+5.),fb(P*8.+9.))-.5)*s*1.5; }
         diffuseColor.rgb=c;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=r;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=m;')

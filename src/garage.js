@@ -1,5 +1,6 @@
 // Puts a drivable car on screen from its recipe: real 3D models or code-built bodies, plus kit, wheels, dents, lights and power effects.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import meta from './carmeta.json';
@@ -10,7 +11,7 @@ import { MEME0 } from './cfg.js';
 import { LIGHT, SHADE, carUniforms, dress, paint, time } from './paint.js';
 import { M, buildKit, buildMeme, buildTop, buildWheel, std, C } from './cars.js';
 
-const { PI, min, max, hypot, abs, sin, exp } = Math, loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache = new Map(), base = import.meta.env.BASE_URL;
+const { PI, min, max, hypot, abs, sin, exp, sign } = Math, loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache = new Map(), base = import.meta.env.BASE_URL;
 /** Loads a model once and flattens it to {body: [[geometry, role]], wheels: [...4]}, in metres. */
 /** The files store surface directions in coarse steps, which shows as ragged highlights on glossy paint. Rebuild them from the shape, then even them out; real creases stay (anything turning more than ~14 degrees). */
 export function smooth(geo) {
@@ -31,12 +32,16 @@ export function model(id, lod) {
   }).catch(e => { cache.delete(key); throw e; }); cache.set(key, p); return p;
 }
 const isMeme = cfg => cfg.body >= MEME0;
-dress(M.black, carUniforms({ paint: '#3a3d44', accent: '#000' }), 5); // wings, splitters and diffusers are woven carbon
+if (!lite) dress(M.black, carUniforms({ paint: '#3a3d44', accent: '#000' }), 5); // wings, splitters and diffusers are woven carbon
 export const ready = (cfg, lod) => isMeme(cfg) ? Promise.resolve() : model(CARS[cfg.body].base, lod);
 
 let blob; const glowTex = () => { if (blob) return blob; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.45, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return blob = new THREE.CanvasTexture(c); };
 let under; /** Soft shadow under a car: dark belly, darkest where the four tyres touch. */
 const underTex = () => { if (under) return under; const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d'), blur = (b, f) => { x.filter = `blur(${b}px)`; f(); }; x.fillStyle = '#fff'; blur(11, () => { x.globalAlpha = .85; x.fillRect(24, 30, 80, 196); }); x.globalAlpha = 1; blur(5, () => { for (const q of [30, 98]) for (const y of [66, 192]) { x.beginPath(); x.ellipse(q, y, 12, 17, 0, 0, 7); x.fill(); } }); return under = new THREE.CanvasTexture(c); };
+// These bodies come with flat wheel covers; a forged twin-spoke rim goes over them.
+const FORGED = ['hyper', 'wedge', 'endurance'], coverM = new THREE.MeshStandardMaterial({ color: '#0b0c0e', metalness: .5, roughness: .5 });
+const forgedG = mergeGeometries([new THREE.TorusGeometry(.95, .05, 8, 44).rotateY(PI / 2), new THREE.CylinderGeometry(.17, .2, .16, 20).rotateZ(PI / 2), ...Array.from({ length: 10 }, (_, i) => new THREE.CylinderGeometry(.062, .045, .82, 6).scale(1.1, 1, 1).translate(0, .53, 0).rotateX((i >> 1) * PI * .4 + (i % 2 ? .2 : -.2)))]);
+const discG = new THREE.CylinderGeometry(1, 1, .03, 40).rotateZ(PI / 2), caliperG = new THREE.BoxGeometry(.2, .26, .62), discM = new THREE.MeshStandardMaterial({ color: '#9aa0a6', metalness: .9, roughness: .35 }); // brakes, seen through the spokes
 const bubbleGeo = new THREE.SphereGeometry(1, 40, 24), flameGeo = new THREE.ConeGeometry(.12, 1.5, 14, 6, true).translate(0, .75, 0).rotateX(-PI / 2);
 const bubbleMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...LIGHT, uniforms: { uT: time, uC: { value: C('#3fa9ff') }, uK: { value: 0 } }, vertexShader: 'varying vec3 n,v,o; void main(){ o=position; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); v=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
   fragmentShader: 'varying vec3 n,v,o; uniform float uT,uK; uniform vec3 uC; void main(){ float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.6); vec2 q=vec2(atan(o.x,o.z)*3.2,o.y*4.5); q.x+=mod(floor(q.y),2.)*.5; vec2 g=abs(fract(q)-.5); float hx=smoothstep(.42,.49,max(g.x,g.y)); float s=smoothstep(.12,0.,abs(fract(o.y*.5+uT*.5)-.5)); gl_FragColor=vec4(uC*(f*1.5+hx*(.1+.3*s)+s*.05)*uK,1.); }' });
@@ -45,7 +50,7 @@ export const TRAILC = ['#ff7a1a', '#ff4df0', '#8dff2a', '#38c8ff', '#ff3d7a'];
 
 let carEnv = null, envK = 1; /** Reflections for car paint, set when an arena loads. */ export const setCarEnv = (t, k) => { carEnv = t; envK = k; };
 export function buildCar(cfg, { lod = false } = {}) {
-  const spec = CARS[cfg.body], meme = isMeme(cfg), mt = meme ? null : meta[spec.base], size = mt ? mt.size : [1.9, 1.5, 4.3], u = carUniforms(cfg, !meme && cfg.finish < 4);
+  const spec = CARS[cfg.body], meme = isMeme(cfg), mt = meme ? null : meta[spec.base], size = mt ? mt.size : [1.9, 1.5, 4.3], u = carUniforms(cfg, mt);
   const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(); root.add(tilt); tilt.add(body); body.scale.set(cfg.w, cfg.h, cfg.l); root.visible = false; let dead = false, rear = null;
   const accent = dress(std(cfg.accent, .32, .45), u), glow = new THREE.MeshBasicMaterial({ color: C(cfg.glow).multiplyScalar(2.2) }), own = [], anim = [], wheels = [];
   const mats = {
@@ -53,9 +58,9 @@ export function buildCar(cfg, { lod = false } = {}) {
     light: dress(new THREE.MeshStandardMaterial({ color: '#dfe6ee', roughness: .1, metalness: .2, emissive: '#eef4ff', emissiveIntensity: .7 }), u), tail: dress(new THREE.MeshStandardMaterial({ color: '#3a0508', roughness: .15, emissive: '#ff1a14', emissiveIntensity: .8 }), u),
     metal: dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .95, roughness: .3 }), u), misc: dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), u),
     rim: new THREE.MeshPhysicalMaterial({ color: cfg.rim, metalness: .85, roughness: .24, clearcoat: .6 }), tyre: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }), red: new THREE.MeshStandardMaterial({ color: '#5a0a0c', emissive: '#ff1a14', emissiveIntensity: .8 }),
-  }; for (const [k, m] of Object.entries(mats)) { if (!meme) m.side = 2; if (lite && lod && m.isMeshPhysicalMaterial) m.clearcoat = 0; if (k !== 'misc' && k !== 'tyre') { m.envMap = carEnv; m.envMapIntensity = envK; } else m.envMapIntensity = .25; }
+  }; for (const [k, m] of Object.entries(mats)) { if (!meme) m.side = 2; if (lite && lod && m.isMeshPhysicalMaterial) m.clearcoat = 0; if (k !== 'misc' && k !== 'tyre') { m.envMap = carEnv; m.envMapIntensity = envK * (k === 'paint' ? .8 : 1); } else m.envMapIntensity = .25; }
   const mesh = (g, m, to) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; to.add(x); return x; };
-  const addWheel = (x, y, z, r, parts, i) => { const piv = new THREE.Group(), sp = new THREE.Group(); piv.position.set(x, y, z); piv.add(sp); root.add(piv); let shoe = false; if (cfg.wheels || !parts) { const w = buildWheel(cfg.wheels, accent); w.scale.setScalar(r / .5); if (x < 0 && !w.shoe) w.scale.x *= -1; shoe = w.shoe; sp.add(w); own.push(w); } else for (const [g, role] of parts) mesh(g, role === 'metal' ? mats.rim : role === 'misc' ? mats.tyre : mats[role], sp); wheels.push({ piv, sp, r, y, shoe, front: z > 0, i, ph: [0, PI, PI, 0][i] }); };
+  const addWheel = (x, y, z, r, parts, i) => { const piv = new THREE.Group(), sp = new THREE.Group(); piv.position.set(x, y, z); piv.add(sp); root.add(piv); let shoe = false; if (cfg.wheels || !parts) { const w = buildWheel(cfg.wheels, accent); w.scale.setScalar(r / .5); if (x < 0 && !w.shoe) w.scale.x *= -1; shoe = w.shoe; sp.add(w); own.push(w); } else for (const [g, role] of parts) mesh(g, role === 'metal' ? mats.rim : role === 'misc' ? mats.tyre : mats[role], sp); if (parts && !cfg.wheels && FORGED.includes(spec.base)) { let face = 0; for (const m of sp.children) if (m.material === mats.rim) { m.material = coverM; m.geometry.computeBoundingBox(); const q = m.geometry.boundingBox; face = max(face, q.max.x, -q.min.x); } if (!lite || !lod) { const m = mesh(forgedG, mats.rim, sp); m.scale.set(r * .6, r * .78, r * .78); m.position.x = sign(x) * (face - .01); m.castShadow = false; } } else if (parts && !cfg.wheels && !lod && !lite) { const s = sign(x) * -.05; mesh(discG, discM, sp).scale.set(1, r * .62, r * .62); const c = mesh(caliperG, accent, piv); c.scale.setScalar(r); c.position.set(s, r * .3, -r * .38); c.rotation.x = -.9; } wheels.push({ piv, sp, r, y, shoe, front: z > 0, i, ph: [0, PI, PI, 0][i] }); };
   if (meme) { const m = buildMeme(cfg, u); body.add(m); own.push(m); anim.push(...m.anim); for (let i = 0; i < 4; i++) addWheel((i % 2 ? -.98 : .98) * cfg.w, .5, (i < 2 ? 1.45 : -1.45) * cfg.l, .5, null, i); crown(m.crown); root.visible = true; }
   const done = meme ? Promise.resolve() : model(spec.base, lod).then(d => { if (dead) return; for (const [g, role] of d.body) mesh(g, mats[role] || mats.misc, body); rear = buildRear(spec.base, spec.base + lod, d.body, size, m => { m.envMap = carEnv; m.envMapIntensity = envK; return dress(m, u); }); if (rear) { body.add(rear); mesh(new THREE.BoxGeometry(size[0] * .8, .2, .5), M.black, body).position.set(0, .27, -size[2] / 2 + .42); /* diffuser tray behind the fins */ } mt.wheels.forEach(([x, y, z, r], i) => addWheel(x * cfg.w, y, z * cfg.l, r, d.wheels[i], i)); crown({ y: size[1] - .03, z: -.35, s: .8 }); root.visible = true; });
   function crown(c) { const t = buildTop(cfg, accent); t.position.set(0, c.y, c.z); t.scale.setScalar(c.s); body.add(t); own.push(t); anim.push(...t.anim); const k = buildKit(cfg, meme ? [1.9, 1.35, 4.3] : size, accent, glow); body.add(k); own.push(k); anim.push(...k.anim); }
@@ -74,7 +79,7 @@ export function buildCar(cfg, { lod = false } = {}) {
     /** Pose from simulation state: c.vis is the interpolated transform. */
     sync(c, dt, t) {
       const p = c.vis, v = c.vx * sin(c.h) + c.vz * Math.cos(c.h), f = min(1, abs(v) / 70); root.position.set(p.x, p.y, p.z); root.quaternion.copy(q.set(p.q.x, p.q.y, p.q.z, p.q.w));
-      sq *= exp(-8 * dt); tilt.position.y = sin(t * 47 + c.slot * 9) * .004 * f - sq * .07;
+      u.uDirt.value = min(.5, u.uDirt.value + f * dt * .006); sq *= exp(-8 * dt); tilt.position.y = sin(t * 47 + c.slot * 9) * .004 * f - sq * .07;
       const want = c.titan > 0 ? 1.35 : 1; sc += (want - sc) * min(1, 7 * dt); root.scale.setScalar(sc);
       for (const w of wheels) {
         w.piv.position.y = w.y + max(-.16, min(.13, -(c.susp?.[w.i] ?? 0))); if (w.front) w.piv.rotation.y = (c.wheel ?? 0) * 1;
