@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { angDiff, N } from './track.js';
 import { CARS, DRIVERS, SKILLS, PICKUPS, COOLDOWN } from './roster.js';
 import { VOICES, spin } from './voices.js';
+import { think } from './bots.js';
 
 export const LAPS = 3, MAX = 6, H = 1 / 120, G = 11.5;
 export const init = () => RAPIER.init();
@@ -29,7 +30,7 @@ const ZONE = { sand: [.68, 3.4], water: [.62, 2.2], ice: [.4, 0] }; // grip mult
 export class Race {
   /** emit(type, car, data) drives effects; send(event) shares an event with other players. */
   constructor(track, cars, { emit = () => {}, send = () => {}, laps = LAPS, props = [] } = {}) {
-    Object.assign(this, { track, cars, emit, send, laps, t: 0, live: false, acc: 0, resets: [], next: 0, missiles: [], hazards: [], orbs: track.orbs.map(o => ({ ...o, off: 0 })), cans: track.cans.map(o => ({ ...o, off: 0 })) });
+    Object.assign(this, { track, cars, emit, send, laps, t: 0, live: false, H, G, acc: 0, resets: [], next: 0, missiles: [], hazards: [], orbs: track.orbs.map(o => ({ ...o, off: 0 })), cans: track.cans.map(o => ({ ...o, off: 0 })) });
     const w = this.world = new RAPIER.World({ x: 0, y: -G, z: 0 }), W = track.wall, F = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES; w.timestep = H;
     const mesh = (prof, fr) => w.createCollider(RAPIER.ColliderDesc.trimesh(...track.strip(prof, 2), F).setFriction(fr).setRestitution(.12).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setCollisionGroups(mask(GROUND, CAR | PROP)));
     mesh([[-W - 8, 0], [-track.half, 0], [track.half, 0], [W + 8, 0]], .5); mesh([[-W, 60], [-W, -1]], .12); mesh([[W, -1], [W, 60]], .12); // far taller than any jump, so nobody leaves the arena
@@ -50,8 +51,8 @@ export class Race {
   reset(c, why = 'manual') {
     const v = speed(c), near = { zone: c.zone || null, hazards: this.hazards.filter(h => hypot(h.x - c.x, h.z - c.z) < 12).length, cars: this.cars.filter(o => o !== c && hypot(o.x - c.x, o.z - c.z) < 12).length, ramp: this.track.ramps.some(r => { const d = this.track.wrap(c.s - r.s); return d > -5 && d < r.len + 60; }) };
     if (this.resets.length < 200) this.resets.push({ why, track: this.track.def.id, t: +this.t.toFixed(2), s: Math.round(c.s), lat: +c.loc.lat.toFixed(1), dy: +(c.y - c.loc.y).toFixed(1), v: +v.toFixed(1), car: c.id, type: c.st.name, hits: [...(c.hits || [])], near });
-    // Never into the hole. Whoever fell in goes on from the far side; whoever stopped short of it goes back for a run-up, so a reset never beats the jump.
-    const g = this.track.gap, again = this.t - (c.resetAt ?? -9) < 4 && !!c.resetAt; let s = c.s; if (g && s > g.s - 45 && s < g.end + 2) s = s > g.s || why === 'below' ? g.end + 8 : g.s - 110; else if (again) s -= 10; // twice in a row: try a different spot, never further ahead
+    // Whoever fell into the hole or stopped short of it goes back for a run-up: 110 m is enough to clear it from standing, and a reset never beats the jump.
+    const g = this.track.gap, again = this.t - (c.resetAt ?? -9) < 4 && !!c.resetAt; let s = c.s; if (g && s > g.s - 45 && s < g.end + 2) s = g.s - 110; else if (again) s -= 10; // twice in a row: try a different spot, never further ahead
     const lats = again ? [0, 3.5, -3.5] : [cl(c.loc.lat, -4, 4), 0, 3.5, -3.5], free = l => { const p = this.track.at(s, l); return !this.cars.some(o => o !== c && !o.out && hypot(o.x - p.x, o.z - p.z) < 5); };
     c.prog += s - c.s; c.resetAt = this.t; const p = this.track.at(s, lats.find(free) ?? lats[0]); this.put(c, p, p.h, s === c.s ? 9 : 4); c.ghost = max(c.ghost, 1.8); c.stuck = c.flip = 0; this.emit('reset', c, { why });
   }
@@ -260,22 +261,7 @@ export class Race {
   }
 
   /* ---------- bots ---------- */
-  think(c, target) {
-    const T = this.track, a = c.ai, v = speed(c), n = Math.floor(c.s / T.DS), dt = H, gap = target - c.prog, band = cl(gap / 260, -.09, .1); a.t -= dt; if (a.t < 0) { a.t = 1 + rnd() * 2.5; a.wob = (rnd() - .5) * 5; }
-    if (!((a.n = (a.n || 0) + 1) % 6) || !a.out) { // plan at 20 Hz
-      let k = 0; a.vmax = 200; for (let d = 6, i = 0; d < 150; d += 8, i++) { const q = abs(T.K[(n + Math.floor(d / T.DS)) % N]); if (i < 8) k += T.K[(n + Math.floor(d / T.DS)) % N] / 8; const mu = c.mu * (T.def.id === 'frost' ? .93 : 1) * .87, vc = sqrt(mu * G / max(.0012, q - mu * .0022)); a.vmax = min(a.vmax, sqrt(vc * vc + 2 * 15 * max(0, d - 8))); } a.k = abs(k);
-      let lat = cl(-k * 420, -.62, .62) * T.half + a.wob * .6; if (!c.item) { const o = this.orbs.find(o => !o.off && T.wrap(o.s - c.s) > 8 && T.wrap(o.s - c.s) < 55 && abs(o.lat - c.loc.lat) < 4); if (o) lat = o.lat; }
-      if (c.tank < .4) { const o = this.cans.find(o => !o.off && T.wrap(o.s - c.s) > 10 && T.wrap(o.s - c.s) < 60); if (o) lat = o.lat; }
-      if (c.tank > .5 && !c.slamCd && rnd() < .03 && this.prey(c, 4.5)) this.slam(c);
-      for (const o of this.cars) if (o !== c && !c.ghost) { const d = o.prog - c.prog; if (d > 0 && d < 20 && abs(o.loc.lat - lat) < 2.8 && v > speed(o) - 2) lat += o.loc.lat > lat ? -3.4 : 3.4; }
-      for (const z of T.zones) { const d = T.wrap(z.s - c.s); if (d > -z.len && d < 45 && abs(lat - z.lat) < z.w + .8) lat = z.lat - sign(z.lat) * (z.w + 1.6); }
-      for (const h of this.hazards) { const d = T.wrap(T.locate(h.x, h.z, c.loc.i).s - c.s); if (d > 0 && d < 28 && h.own !== c.id) { const q = T.locate(h.x, h.z, c.loc.i).lat; if (abs(q - lat) < 3) lat += q > 0 ? -4 : 4; } }
-      a.lat += (cl(lat, 1 - T.half, T.half - 1) - a.lat) * .12; const look = T.at(c.s + 8 + v * .38, a.lat), err = angDiff(atan2(look.x - c.x, look.z - c.z), c.h);
-      a.out = { steer: cl(-err * 3, -1, 1), drift: false }; 
-      if (this.live && !c.finish && (a.use -= dt * 6) < 0) { a.use = 1.5 + rnd() * 4; const near = this.cars.some(o => o !== c && hypot(o.x - c.x, o.z - c.z) < 22); if (c.item && (!['shock'].includes(c.item) || near)) this.use(c); else if (!c.cool && (!['surge', 'leap', 'titan', 'grapple', 'well', 'blaze'].includes(c.st.ab) || a.k < .003) && (near || rnd() < .4)) this.ability(c); }
-    }
-    const vm = a.vmax * (.98 + band * .6) * a.skill * T.def.pace; return { ...a.out, gas: v < vm ? 1 : 0, brake: v > vm + 4 ? 1 : 0, nitro: c.tank > .3 && a.k < .004 && gap > -20 && v < vm - 8, top: (a.skill + band) * T.def.pace };
-  }
+  think(c, target) { return think(this, c, target); }
 
   /* ---------- network packets ---------- */
   pack(c) { const r = (v, d = 100) => Math.round(v * d) / d; return [c.id, r(c.x), r(c.y), r(c.z), r(c.q.x, 1e3), r(c.q.y, 1e3), r(c.q.z, 1e3), r(c.q.w, 1e3), r(c.vx), r(c.vy), r(c.vz), r(c.steer), c.drifting | c.nitro << 1 | (c.out > 0) << 2 | c.off << 3, r(c.prog), r(c.hp, 1)]; }
