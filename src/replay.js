@@ -32,22 +32,22 @@ export function createReplay(race, me, { low = false } = {}) {
     /** A moment worth keeping. The clip is cut once what follows it is on tape too. */
     mark(name, score, a, b) { if (play || best && score < best.score || open && score < open.score) return; open = { name, score, t: race.t, a: a.id, b: (b || a).id }; },
     tick() { if (play || !race.live) return; live.push(race.t, race.cars, race.missiles); if (open && race.t > open.t + (low ? 1 : 1.7)) { kept.copy(live); best = { ...open, from: max(kept.from, open.t - (low ? 2 : 3.2)), to: kept.to, log: log.filter(e => e.t <= kept.to) }; open = null; } },
-    start() { if (!best || play) return false; play = { t: best.from, at: 0, hold: 0 }; kept.at(best.from, ghosts, shots); for (const g of ghosts) g.loc = T.locate(g.x, g.z); return true; },
+    start() { if (!best || play) return false; play = { t: best.from, at: 0, hold: 0 }; kept.at(best.from, ghosts, shots); for (const g of ghosts) g.loc = T.locate(g.x, g.z, -1, g.y); return true; },
     stop() { play = null; },
     /** What happened to the cars before the clip begins, so they start as battered as they were. */
     before: t => best.log.filter(e => e.t <= t),
     /** One frame. show(event) plays what happened since the last one. Returns the seconds of race time shown, or -1 at the end. */
     step(dt, show, calm) {
       const near = play.t - best.t, pace = calm ? 1 : near > -.25 && near < .55 ? .28 : near >= .55 ? .7 : 1, was = play.t; play.t += dt * pace; play.at += dt; if (play.t >= best.to) { play.t = best.to; play.hold += dt; if (play.hold > .5) return -1; }
-      kept.at(play.t, ghosts, shots); for (const g of ghosts) { g.loc = T.locate(g.x, g.z, g.loc.i); g.slip = g.drifting ? 6 : 0; g.bang = 0; } for (const e of best.log) if (e.t > was && e.t <= play.t) show(e, ghosts.find(g => g.id === e.id)); return play.t - was;
+      kept.at(play.t, ghosts, shots); for (const g of ghosts) { g.loc = T.locate(g.x, g.z, g.loc.i, g.y); g.slip = g.drifting ? 6 : 0; g.bang = 0; } for (const e of best.log) if (e.t > was && e.t <= play.t) show(e, ghosts.find(g => g.id === e.id)); return play.t - was;
     },
     /** The race as the scenery sees it, with the doubles and shots of the clip. */ items: Object.create(race, { missiles: { value: shots }, cars: { value: ghosts } }),
     /** From the roadside, behind the attacker, then slowly round the impact. */
     camera(cam, calm) {
-      const a = ghosts.find(g => g.id === best.a), b = ghosts.find(g => g.id === best.b), near = play.t - best.t, lead = best.t - best.from, safe = (x, y, z, i) => { const q = T.locate(x, z, i), w = T.wall - 1.2, s = Math.abs(q.lat) > w ? T.at(q.s, cl(q.lat, -w, w)) : { x, z, y: q.y }; cam.position.set(s.x, max(y, s.y + .7), s.z); };
-      if (near < -lead * .52) { play.post ??= (() => { const v = hypot(a.vx, a.vz), q = T.at(a.loc.s + v * lead * .34, (a.loc.lat > 0 ? -1 : 1) * (T.wall - 1.4)); return { x: q.x, y: q.y + 1.3, z: q.z }; })(); cam.position.set(play.post.x, play.post.y, play.post.z); cam.fov = cl(1500 / max(12, hypot(a.x - play.post.x, a.z - play.post.z)), 22, 60); cam.lookAt(a.vis.x, a.vis.y + .7, a.vis.z); }
+      const a = ghosts.find(g => g.id === best.a), b = ghosts.find(g => g.id === best.b), near = play.t - best.t, lead = best.t - best.from, safe = (x, y, z, i, of = a) => { if (T.open) { const p = of.vis; let k = 1; for (; k > .25; k -= .15) if (!T.inside(p.x + (x - p.x) * k, y, p.z + (z - p.z) * k)) break; cam.position.set(p.x + (x - p.x) * k, y, p.z + (z - p.z) * k); return; } const q = T.locate(x, z, i), w = T.wall - 1.2, s = Math.abs(q.lat) > w ? T.at(q.s, cl(q.lat, -w, w)) : { x, z, y: q.y }; cam.position.set(s.x, max(y, s.y + .7), s.z); };
+      if (near < -lead * .52) { play.post ??= (() => { if (T.open) { for (let i = 0; i < 9; i++) { const w = a.h + 1.1 + i * .7, x = a.x + sin(w) * 13, z = a.z + cos(w) * 13; if (!T.inside(x, a.y + 2, z, 1)) return { x, y: a.y + 2.2, z }; } return { x: a.x, y: a.y + 5, z: a.z + 5 }; } const v = hypot(a.vx, a.vz), q = T.at(a.loc.s + v * lead * .34, (a.loc.lat > 0 ? -1 : 1) * (T.wall - 1.4)); return { x: q.x, y: q.y + 1.3, z: q.z }; })(); cam.position.set(play.post.x, play.post.y, play.post.z); cam.fov = cl(1500 / max(12, hypot(a.x - play.post.x, a.z - play.post.z)), 22, 60); cam.lookAt(a.vis.x, a.vis.y + .7, a.vis.z); }
       else if (near < -.25) { const s = a.loc.i % 2 ? 1 : -1; safe(a.vis.x - sin(a.h) * 5.6 + cos(a.h) * 1.5 * s, a.vis.y + 1.25, a.vis.z - cos(a.h) * 5.6 - sin(a.h) * 1.5 * s, a.loc.i); cam.fov = 62; cam.lookAt(mix(a.vis.x, b.vis.x, .5) + sin(a.h) * 3, a.vis.y + .8, mix(a.vis.z, b.vis.z, .5) + cos(a.h) * 3); }
-      else { play.o ??= { a: a.h + 2.3, t: play.at }; const w = play.o.a + (calm ? 0 : (play.at - play.o.t) * .42), r = 6.6; safe(b.vis.x + sin(w) * r, b.vis.y + 1.2, b.vis.z + cos(w) * r, b.loc.i); cam.fov = 48; cam.lookAt(b.vis.x, b.vis.y + .8, b.vis.z); }
+      else { play.o ??= { a: a.h + 2.3, t: play.at }; const w = play.o.a + (calm ? 0 : (play.at - play.o.t) * .42), r = 6.6; safe(b.vis.x + sin(w) * r, b.vis.y + 1.2, b.vis.z + cos(w) * r, b.loc.i, b); cam.fov = 48; cam.lookAt(b.vis.x, b.vis.y + .8, b.vis.z); }
     },
   }; return R;
 }

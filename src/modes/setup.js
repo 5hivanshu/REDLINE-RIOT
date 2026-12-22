@@ -1,0 +1,19 @@
+// What the host (or a lone player) chooses before a match. Everything that arrives from storage or a friend is checked here.
+import { ARENAS } from '../arenas.js';
+import { FIELDS } from '../fields.js';
+import { MODES, modeOf } from './index.js';
+export const PLACES = [...ARENAS, ...FIELDS], place = id => PLACES.find(a => a.id === id) || ARENAS[0];
+export const venues = mode => modeOf(mode).on === 'field' ? FIELDS : ARENAS;
+/** The arena itself when the mode can be played there, else the first one that fits. */
+export const suits = (mode, id) => (venues(mode).find(a => a.id === id) || venues(mode)[0]).id;
+const one = (v, l, d) => l.includes(v) ? v : d;
+export const TEAMS = ['infection', 'juggernaut', 'copsAndRunners'];
+export function cleanPlay(p) {
+  p = p && typeof p === 'object' ? p : {}; const mode = MODES.some(m => m.id === p.mode) ? p.mode : 'classic', d = modeOf(mode);
+  return { mode, time: one(p.time, [.7, 1, 1.4], 1), pick: one(p.pick, [.6, 1, 1.8], 1), rounds: one(p.rounds, [3, 5], 3), bots: Math.max(0, Math.min(5, Number.isInteger(p.bots) ? p.bots : 5)), level: one(p.level, [0, 1, 2], 1), riot: p.riot !== false, ff: p.ff === true, random: p.random === true };
+}
+/** Cars on the grid: people first, bots as asked for, never fewer than the mode needs nor more than six. */
+export const carsFor = (p, people) => Math.min(6, Math.max(people + p.bots, people));
+export const problem = (p, people) => { const d = modeOf(p.mode), n = carsFor(p, people); return n < d.min ? `${d.name} needs ${d.min} cars. Add ${d.min - n} more ${d.min - n === 1 ? 'bot' : 'bots'}.` : ''; };
+/** What goes into the race besides the cars. m = { play, match, turn, series } */
+export const raceOptions = (m, host) => { const p = cleanPlay(m.play), d = modeOf(p.mode); return { laps: d.laps || 3, rules: { riot: p.riot, ff: p.ff, pick: p.pick, level: p.level }, mode: d.id === 'classic' ? null : { id: d.id, host, match: m.match | 0, opt: { time: d.opts.includes('time') ? p.time : 1, turn: m.turn | 0, series: m.series } } }; };

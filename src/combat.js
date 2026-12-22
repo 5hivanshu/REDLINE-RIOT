@@ -65,6 +65,7 @@ export function createCombat(o) {
       if ((rankT -= dt) < 0) { rankT = .25; const r = race.rank(), i = r.indexOf(me); r.forEach((c, j) => { if (race.t > 5 && !c.finish) c.worst = max(c.worst || 1, j + 1); }); mood = { close: [r[i - 1], r[i + 1]].some(c => c && Math.abs(c.prog - me.prog) < 14) && race.live, last: race.live && me.prog > (race.laps - 1) * T().L }; }
       snd.frame(dt, { ...mood, stage: me.out > 0 || me.finish ? 0 : me.stage % 5, riot: me.riot > 0, ready: me.stage === 4, crit: me.hp < 25 && !me.out && !me.finish, done: !!me.finish, foe, arch: me.prof.arch, v });
     },
+    /** A moment a game mode wants to be remembered. */ mark(name, score, a, b) { if (tape && a) tape.mark(name, score, a, b); },
     results(chain) { hud.results(me, race, chain, tape.clip); },
     /** Play the best moment. end() is called when it is over or skipped. */
     play(end) { if (!tape.start()) return; scraps.clear(); api.end = end; repaint(tape.before(tape.clip.from), tape.ghosts); document.body.classList.add('replay'); },

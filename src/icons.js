@@ -22,4 +22,12 @@ const P = {
   gfx: '<path d="M3 5h18v12H3zM8 21h8"/><path class="f" d="m5 15 4-5 3 3 3-4 4 6z"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.500"/>',
   friends: '<circle class="f" cx="9" cy="8" r="3.500"/><path class="f" d="M2 20c0-4 3-6 7-6s7 2 7 6z"/><path d="M16 5a3.500 3.500 0 0 1 0 6.500M18.500 14.500c2 .8 3.500 2.600 3.500 5.500"/>',
 };
+Object.assign(P, {
+  bomb: '<circle class="f" cx="10.500" cy="14" r="7.500"/><path d="M15.500 8.500 18 6M18 6c1-1.500 2-2 3.500-1.500"/>', skull: '<path class="f" fill-rule="evenodd" d="M12 2.500a8.500 8.500 0 0 0-5 15.300V21h10v-3.200A8.500 8.500 0 0 0 12 2.500zM8.700 9.200a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm6.600 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>',
+  bio: '<circle cx="12" cy="8" r="4"/><circle cx="7.500" cy="15.500" r="4"/><circle cx="16.500" cy="15.500" r="4"/><circle class="f" cx="12" cy="13" r="2.200"/>', target: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  cop: '<path class="f" d="M12 2.500 20 6v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z"/>', exit: '<path d="M10 4H5v16h5"/><path class="f" d="M13 6.500 20.500 12 13 17.500V14H8.500v-4H13z"/>', crown: '<path class="f" d="M3 18 2 7l5.500 4L12 4l4.500 7L22 7l-1 11z"/>',
+  nitro: '<path class="f" d="M13 2 5 14h6l-1 8 9-13h-6z"/>', armor: '<path class="f" d="M12 2.500 20 6v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z"/>', eye: '<path d="M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7z"/><circle class="f" cx="12" cy="12" r="3"/>',
+});
+/** The same drawing as a picture file in one colour, for badges in the 3D scene. */
+export const iconSvg = (k, c) => `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${(P[k] || '').replaceAll('class="f"', `fill="${c}" stroke="none"`)}</svg>`;
 export const icon = k => P[k] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>` : '';

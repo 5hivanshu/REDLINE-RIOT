@@ -12,6 +12,8 @@ import { once, retry } from './load.js';
 import { lite } from './tier.js';
 import { festivalSite, buildFestival } from './festival.js';
 import { buildBay, wet } from './bay.js';
+import { FIELDS, makeField } from './fields.js';
+import { buildField, FIELD_LOOK } from './battle.js';
 
 const { sin, cos, PI, abs, min, max, floor, hypot, atan, atan2, sign } = Math, sst = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, V3 = (...a) => new THREE.Vector3(...a), base = import.meta.env.BASE_URL;
 let seed = 1; const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // same scenery for everyone
@@ -119,12 +121,14 @@ export function createWorld(scene, renderer, quality) {
   /** Build an arena. Resolves when it is ready to drive. */
   async function load(id) { try { return await make(id); } catch (e) { clear(); throw e; } } // half an arena is no arena: the next try starts clean
   async function make(id) {
-    if (current === id) return T; clear(); current = id; seed = 7; const def = ARENAS.find(a => a.id === id); T = makeTrack(def); L = LOOK[id]; G = new THREE.Group(); const HALF = T.half, WALL = T.wall, Lp = T.L, { X, Y, Z, TX, TZ, K, BANK, DS } = T, G0 = G;
+    if (current === id) return T; clear(); current = id; seed = 7; const field = FIELDS.find(a => a.id === id), def = field || ARENAS.find(a => a.id === id); T = field ? makeField(def) : makeTrack(def); L = LOOK[id] || FIELD_LOOK[id]; G = new THREE.Group(); const HALF = T.half, WALL = T.wall, Lp = T.L, { X, Y, Z, TX, TZ, K, BANK, DS } = T, G0 = G;
     uCon.tC.value ??= await tex('tex/concrete_wall_008_diff', true); if (G !== G0) return T; const names = [L.ground, L.rock, L.verge, L.road], [skyT, bd, ...ts] = await Promise.all([tex('sky/' + L.sky, true, false), null, ...names.flatMap(n => [tex(`tex/${n}_diff`, true), tex(`tex/${n}_nor`, false)])]); if (G !== G0) return T;
     sky = skyT; sky.wrapS = THREE.RepeatWrapping; sky.minFilter = THREE.LinearMipmapLinearFilter; SUN.set(cos(L.az) * cos(L.el * PI / 180), sin(L.el * PI / 180), sin(L.az) * cos(L.el * PI / 180)); const uRot = { value: L.az - (L.su - .5) * 2 * PI };
     scene.fog.color.set(L.haze); scene.fog.density = quality ? 0 : L.fog; hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; renderer.toneMappingExposure = L.exp;
     uLeaf.uSunC.value.set(L.sun[0]).multiplyScalar(L.night ? 0 : L.sun[1]); const uSky = { value: sky }, uSun = { value: SUN }, uHaze = { value: C(L.haze) }, uGain = { value: L.gain }, SKYF = 'uniform sampler2D uSky; uniform vec3 uSun,uHaze; uniform float uGain,uRot; vec3 skyAt(vec3 d,float l){ vec2 q=vec2((atan(d.z,d.x)-uRot)*.1591549+.5,asin(clamp(d.y,-1.,1.))*.3183099+.5); vec3 c=textureLod(uSky,q,l).rgb; c=pow(c,vec3(.82))*uGain; c*=1.+c*c*.45; return mix(uHaze,c,smoothstep(-.02,.16,d.y)); }\n';
     const dome = add(new THREE.SphereGeometry(4000, 32, 20), new THREE.ShaderMaterial({ side: 1, depthWrite: false, uniforms: { uSky, uSun, uHaze, uGain, uRot }, vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.); gl_Position.z=gl_Position.w*.99999; }', fragmentShader: `varying vec3 vD; ${SKYF} void main(){ vec3 d=normalize(vD),c=skyAt(d,0.); float s=max(dot(d,uSun),0.); ${L.night ? 'float h=fract(sin(dot(floor(d.xz/(d.y+.3)*300.),vec2(12.9,78.2)))*43758.5); c+=vec3(.8,.9,1.)*step(.9985,h)*smoothstep(.2,.7,d.y);' : `c+=vec3(${L.glow.map(v => v.toFixed(2))})*(pow(s,1800.)*20.+pow(s,120.)*.5+pow(s,10.)*.14);`} gl_FragColor=vec4(c,1.); }` }), { rs: false }); dome.frustumCulled = false; dome.renderOrder = 9; /* sky, land, road: drawn last, so nothing hidden behind cars and trees is ever shaded */ anim.push((t, cam) => dome.position.copy(cam.position));
+
+    if (T.open) { buildField({ T, id, L, ts, add, inst, patch, skin, std, C, G, random, canvas, FONT, LIGHT, quality, lite, anim, uCon }); if (!await loose() || G !== G0) return T; arches = []; scene.add(G); if (lite) lighten(null); capture(); return T; }
 
     /* terrain */
     const bx = [min(...X), max(...X), min(...Z), max(...Z)], SZ = max(bx[1] - bx[0], bx[3] - bx[2]) + 620, CX = (bx[0] + bx[1]) / 2, CZ = (bx[2] + bx[3]) / 2, R = lite ? 110 : quality ? 260 : 170, hs = new Float32Array((R + 1) ** 2), ds = new Float32Array(hs.length), tg = new THREE.PlaneGeometry(SZ, SZ, R, R); tg.rotateX(-PI / 2); tg.translate(CX, 0, CZ);
@@ -264,10 +268,11 @@ export function createWorld(scene, renderer, quality) {
       const m = add(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: time, uH: { value: 800 } }, vertexShader: `uniform float uT,uH; varying float a; void main(){ vec3 q=position+vec3(${fr ? 'uT*2.2+sin(uT+position.y)*.6,-uT*3.4,uT*1.1' : 'uT*3.,sin(uT*.6+position.x)*.8,uT*1.4'}); q=mod(q-cameraPosition,60.)-30.+cameraPosition; vec4 v=viewMatrix*vec4(q,1.); float d=-v.z; a=smoothstep(30.,18.,d)*smoothstep(.6,3.,d); gl_Position=projectionMatrix*v; gl_PointSize=${fr ? '.055' : '.045'}*uH/max(.5,d); }`, fragmentShader: `varying float a; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(${fr ? 'vec3(1.05)' : 'vec3(.95,.7,.5)'},smoothstep(.5,.1,d)*a*${fr ? '.85' : '.35'}); }` })); m.isPoints = false; const pts = new THREE.Points(g, m.material); pts.frustumCulled = false; pts.renderOrder = 5; m.removeFromParent(); G.add(pts);
     }
 
-    { // loose cones, barrels and tyres (moved by the physics)
+    if (!await loose()) return T;
+    async function loose() { // loose cones, barrels and tyres (moved by the physics)
       const cone = mergeGeometries([new THREE.CylinderGeometry(.035, .17, .62, 14).translate(0, .04, 0), new THREE.BoxGeometry(.42, .04, .42).translate(0, -.29, 0)]), cm = patch(std('#ff5a14', .55), { f: 'float y=vO.y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85),step(-.02,y)*step(y,.13));', dv: 'varying vec3 vO;', v: 'vO=position;' }); const mk = (g, m, n) => { const x = new THREE.InstancedMesh(g, m, n); x.castShadow = x.receiveShadow = true; x.frustumCulled = false; x.count = 0; G.add(x); return x; };
-      const [[bg, bm]] = await prop('props/Barrel_01'), [[tyg, tym]] = await prop('props/old_tyre'); if (G !== G0) return T; const c0 = bg.boundingBox || (bg.computeBoundingBox(), bg.boundingBox), b2 = bg.clone().translate(0, -(c0.max.y + c0.min.y) / 2, 0), t2 = tyg.clone(); t2.computeBoundingBox(); b2.userData = {}; t2.userData = {}; /* a copy shares the original's "never free" mark: these two belong to this arena alone */ const tb = t2.boundingBox, ts_ = tb.getSize(V3()); if (ts_.y > ts_.z) t2.rotateX(PI / 2); t2.center();
-      dyn = { cone: mk(cone, cm, 60), barrel: mk(b2, bm, 30), tyre: mk(t2, tym, 40) };
+      const [[bg, bm]] = await prop('props/Barrel_01'), [[tyg, tym]] = await prop('props/old_tyre'); if (G !== G0) return false; const c0 = bg.boundingBox || (bg.computeBoundingBox(), bg.boundingBox), b2 = bg.clone().translate(0, -(c0.max.y + c0.min.y) / 2, 0), t2 = tyg.clone(); t2.computeBoundingBox(); b2.userData = {}; t2.userData = {}; /* a copy shares the original's "never free" mark: these two belong to this arena alone */ const tb = t2.boundingBox, ts_ = tb.getSize(V3()); if (ts_.y > ts_.z) t2.rotateX(PI / 2); t2.center();
+      dyn = { cone: mk(cone, cm, 60), barrel: mk(b2, bm, 30), tyre: mk(t2, tym, 40) }; return true;
     }
 
     { const s = site; site = null; arches = id === 'bay' ? [] : buildFestival({ T, id, bridge, night: L.night, site: s, add, inst, anim, patch, hAt, free, random, canvas, font: FONT, dens }); }
@@ -368,7 +373,7 @@ export function createWorld(scene, renderer, quality) {
   }
   return {
     /** Tilt a flat glow to match the road under it, or a banked corner cuts it in half. */
-    lay(m) { const q = T.locate(m.position.x, m.position.z); m.quaternion.setFromUnitVectors(tgt.set(0, 1, 0), shY.set(q.tz * q.bank - q.slope * q.tx, 1, -q.tx * q.bank - q.slope * q.tz).normalize()); },
+    lay(m) { const q = T.locate(m.position.x, m.position.z, -1, m.position.y); m.quaternion.setFromUnitVectors(tgt.set(0, 1, 0), shY.set(q.tz * q.bank - q.slope * q.tx, 1, -q.tx * q.bank - q.slope * q.tz).normalize()); },
     /** Phones that still can't keep up see 3D trees and grass less far, and drop the moving shadows (1 = everything). */
     set reach(v) { reach = uReach.value = v; eyeAt.x = 1e9; sun.shadow.intensity = v < .7 ? 0 : 1; },
     load, update, sun,

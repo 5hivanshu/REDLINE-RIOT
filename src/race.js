@@ -235,7 +235,7 @@ export class Race {
           const X = foe.x - c.x, Z = foe.z - c.z, l = hypot(X, Z) || 1, mine = c.pre[0] * X + c.pre[2] * Z, his = -(foe.vx * X + foe.vz * Z); this.blame(c, foe.id, slammed ? 'slam' : 'ram'); k = slammed ? max(1.5, 12 / a) * c.pk.calm : c.slam || c.safe ? 0 : mine > his ? .75 : 1.1;
           if (slammed) { this.riot.gain(foe, RIOT.slam, 'slam', c); this.emit('slammed', c, foe); this.shove(c, -X / l, -Z / l); }
         } else if (c.byT > 2.4) { k = .45; if (c.kind === 'slam') { this.emit('perfect', this.get(c.by), c); c.kind = 'wall'; } } // thrown into the wall by a rival: the hit itself was the punishment
-        if (k) this.hurt(c, a * k, d, foe ? foe.id : c.byT > 2.4 ? c.by : undefined);
+        if (k) this.hurt(c, a * k * (this.track.open && !foe ? .45 : 1) /* walls everywhere: they cost less than rivals do */, d, foe ? foe.id : c.byT > 2.4 ? c.by : undefined);
       } }
     c.loc = T.locate(c.x, c.z, c.loc.i, c.y); if (abs(T.wrap(c.loc.s - c.s)) > 40) c.loc = T.locate(c.x, c.z); const ds = T.wrap(c.loc.s - c.s); c.prog += ds; c.s = c.loc.s;
     if (was > .5 && !c.air) { this.emit('land', c, { t: was }); if (was > .7 && abs(angDiff(atan2(c.vx, c.vz), c.h)) < .7) this.riot.gain(c, RIOT.air, 'air'); } c.air0 = c.air;

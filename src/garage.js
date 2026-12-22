@@ -111,7 +111,7 @@ export function buildCar(cfg, { lod = false, scraps = null, simple = false } = {
     sync(c, dt, t) {
       const p = c.vis, v = c.vx * sin(c.h) + c.vz * Math.cos(c.h), f = min(1, abs(v) / 70); root.position.set(p.x, p.y, p.z); root.quaternion.copy(q.set(p.q.x, p.q.y, p.q.z, p.q.w));
       u.uDirt.value = min(.5, u.uDirt.value + f * dt * .006); sq *= exp(-8 * dt); tilt.position.y = sin(t * 47 + c.slot * 9) * .004 * f - sq * .07;
-      const want = c.titan > 0 ? 1.35 : 1; sc += (want - sc) * min(1, 7 * dt); root.scale.setScalar(sc);
+      const want = (c.titan > 0 ? 1.35 : 1) * (c.mod?.size || 1); sc += (want - sc) * min(1, 7 * dt); root.scale.setScalar(sc);
       for (const w of wheels) {
         if (w.piv.parent !== root) continue; // torn off
         w.piv.position.y = w.y + max(-.16, min(.13, -(c.susp?.[w.i] ?? 0))); if (w.front) w.piv.rotation.y = (c.wheel ?? 0) * 1;
