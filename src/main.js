@@ -22,15 +22,25 @@ import { CREDITS } from './credits.js';
 import { VOICES } from './voices.js';
 import * as au from './audio.js';
 import { createFlow } from './flow.js';
+import { note, trouble } from './load.js';
 
 const $ = s => document.querySelector(s), el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: settings just don't persist */ } } };
 const pick = a => a[Math.floor(Math.random() * a.length)], V = (...a) => new THREE.Vector3(...a), cl = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), base = import.meta.env.BASE_URL;
 document.body.classList.toggle('coarse', coarse);
-const veil = (on, t) => { if (t) $('#loadt').textContent = t; $('#load').classList.toggle('off', !on); }, breathe = () => new Promise(r => setTimeout(r, 40)), stop = (h, p) => { $('#load').replaceChildren(el('b', { textContent: h }), el('p', { textContent: p })); };
+let asking = false; const veil = (on, t) => { if (asking) return; if (t) $('#loadt').textContent = t; $('#load').classList.toggle('off', !on); }, breathe = () => new Promise(r => setTimeout(r, 40)), stop = (h, p) => { $('#load').replaceChildren(el('b', { textContent: h }), el('p', { textContent: p })); };
+
+/** Say what is really happening now, and let it reach the screen before the heavy work starts. */
+const stage = async t => { veil(true, t); await breathe(); };
+/** Something needed did not load. Resolves to true for another try, false to give up and go back. */
+const ask = (what, back) => new Promise(done => {
+  veil(true, `${what} ${navigator.onLine ? 'The connection may be slow or dropping.' : 'You are offline.'}`); asking = true; const end = v => { asking = false; $('#loadb').hidden = true; $('#load').classList.remove('bad'); if (v) veil(true, 'Trying again'); done(v); };
+  $('#load').classList.add('bad'); $('#loadb').hidden = false; $('#retry').onclick = () => end(true); $('#giveup').hidden = !back; $('#giveup').onclick = () => end(false); $('#retry').focus();
+});
 
 /* ---------- boot ---------- */
-await Promise.all([...['600', '700', 'italic 700'].map(f => document.fonts.load(`${f} 40px "Barlow Condensed"`)), init()]);
+veil(true, 'Preparing garage');
+await Promise.all([...['600', '700', 'italic 700'].map(f => document.fonts.load(`${f} 40px "Barlow Condensed"`).catch(e => note('font', e))), init()]);
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), powerPreference: 'high-performance' }); } catch { stop('No 3D here', 'Your browser has WebGL turned off. Try Chrome or Edge.'); throw new Error('no webgl'); }
 const gpu = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
 const quality = cl(store.get('gfx', coarse ? (navigator.deviceMemory || 8) < 4 ? 0 : 1 : /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(tm\) [ab]/i.test(gpu) ? 2 : 1), 0, 2); // built-in graphics start on medium
@@ -63,7 +73,7 @@ let swap = null;
 /** Put the chosen car in the garage. The old one stays until the new one is ready; choices made meanwhile are taken up next. */
 const refresh = () => swap ??= (async () => {
   while (dirty && state === 'menu') {
-    dirty = false; const v = buildCar(cfg); try { await warm(v); } catch { v.dispose(); msg('That car didn\'t load. Check your internet.'); continue; }
+    dirty = false; const v = buildCar(cfg); try { await warm(v); } catch { v.dispose(); msg('That car didn\'t load. Check your internet, then pick it again.'); continue; }
     if (state !== 'menu') { v.dispose(); break; } show?.dispose(); show = v; scene.add(v.root); v.lights(world.night ? .8 : .25); v.headOn(world.night);
     if ((man?.of || 0) !== cfg.driver) await pose();
   }
@@ -73,8 +83,12 @@ let queue = Promise.resolve();
 /** Load an arena; calls queue up so two never build at once. */
 function setArena(id) {
   arena = id; store.set('arena2', id); drawArenas(); return queue = queue.then(async () => {
-    if (world.id === arena) return; const a = ARENAS.find(x => x.id === arena); busy = true; veil(true, `Loading ${a.name}`); await breathe(); await world.load(a.id); fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; if (state === 'menu') await refresh(); busy = false; veil(false);
-  }).catch(e => { console.error(e); stop('Loading failed', 'Check your internet, then refresh the page.'); });
+    if (world.id === arena) return; const a = ARENAS.find(x => x.id === arena); const last = world.id; busy = true; await stage('Building environment');
+    for (let go = a.id; ;) try { await world.load(go); break; } catch (e) {
+      note(`arena ${go}`, e); if (!await ask(`${ARENAS.find(x => x.id === go).name} didn't load.`, !!last && go !== last)) { go = arena = last; store.set('arena2', last); drawArenas(); await stage('Preparing garage'); }
+    }
+    fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; if (state === 'menu') { await stage('Loading vehicles'); await refresh(); } busy = false; veil(false);
+  });
 }
 
 /* ---------- multiplayer ---------- */
@@ -108,15 +122,17 @@ function solo() { const r = fillBots([{ id: 0, cfg }], MAX), me = r.shift(); r.s
 function hostStart() { const r = net.players.map(p => ({ ...p })); if ($('#bots').checked) fillBots(r, MAX); net.go(r); start(r, arena); }
 function clearRace() { for (const v of views.values()) v.dispose(); for (const t of trails.values()) t.dispose(); for (const t of tags.values()) { t.material.map.dispose(); t.material.dispose(); t.removeFromParent(); } views = new Map(); trails = new Map(); tags = new Map(); race?.free(); race = mine = null; au.quiet(); au.duck(.3); fx.reset(); efk.clear(); beam.intensity = 0; }
 async function start(roster, a) {
-  if (state === 'load') return; state = 'load'; waiting = true; const token = start.n = (start.n || 0) + 1, gone = () => token !== start.n || state !== 'load'; await setArena(a); if (gone()) return;
-  busy = true; veil(true, net.role ? 'Waiting for everyone to load' : 'Rolling onto the grid'); clearRace(); show?.dispose(); man?.dispose(); show = man = null; lobbyViews.forEach(drop); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
+  if (state === 'load') return; state = 'load'; waiting = true; const token = start.n = (start.n || 0) + 1, gone = () => token !== start.n || state !== 'load'; await setArena(a); if (gone()) return; if (world.id !== a) return quit();
+  busy = true; await stage('Loading vehicles'); if (gone()) return; clearRace(); show?.dispose(); man?.dispose(); show = man = null; lobbyViews.forEach(drop); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
   const guest = net.role === 'guest', me = net.role ? net.me : 0, list = roster.map(p => ({ ...p, cfg: sanitize(p.cfg) })), T = world.track;
-  try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); } catch { if (gone()) return; busy = false; veil(false); quit(); msg('A car failed to load. Check your internet and try again.'); return; } if (gone()) return;
+  for (;;) try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); break; } catch { if (gone()) return; if (!await ask('A car didn\'t load.', true)) return quit(); if (gone()) return; } if (gone()) return;
+  await stage('Preparing physics'); if (gone()) return;
   race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (brighten(fit)) { suit(); refit = true; } frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
+  await stage('Preparing opponents'); if (gone()) return;
   for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
-  await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
+  await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; await stage('Compiling shaders'); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
   try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); if (gone()) return;
-  if (net.role) net.ready(); else go();
+  if (net.role) { veil(true, 'Ready. Waiting for your friends to load'); net.ready(); } else { veil(true, 'Ready to race'); go(); }
 }
 function go() {
   if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
@@ -335,6 +351,6 @@ function step(dt, raw) {
   if (state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === (lite ? 30 : 40)) { const ms = acc / (frames - 6) * 1000; frames = acc = 0; if (tune(ms, pre > 0)) { suit(); refit = true; store.set('fit5', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
 }
 
-drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame);
+drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame); setTimeout(efk.load, 1500);
 const room = new URLSearchParams(location.search).get('room'); if (room && /^[A-Z0-9]{5}$/i.test(room)) { $('#code').value = room.toUpperCase(); msg('You\'re invited. Pick a car, then press Join.'); }
-if (import.meta.env.DEV) window.__rr = { film, onEmit, set orbit(v) { orbit = v; }, get race() { return race; }, get mine() { return mine; }, get state() { return state; }, get pre() { return pre; }, set pre(v) { pre = v; }, step: (dt, n = 1) => { for (let i = 0; i < n; i++) { clock += dt; step(dt, 1); } }, sim: (dt, n) => { for (let i = 0; i < n; i++) simulate(dt); }, busy: v => { busy = v; }, world, net, cam, post, scene, renderer, keys, fx, efk, solo, setArena, change, au, get pr() { return pr; } };
+if (import.meta.env.DEV) window.__rr = { film, trouble, onEmit, set orbit(v) { orbit = v; }, get race() { return race; }, get mine() { return mine; }, get state() { return state; }, get pre() { return pre; }, set pre(v) { pre = v; }, step: (dt, n = 1) => { for (let i = 0; i < n; i++) { clock += dt; step(dt, 1); } }, sim: (dt, n) => { for (let i = 0; i < n; i++) simulate(dt); }, busy: v => { busy = v; }, world, net, cam, post, scene, renderer, keys, fx, efk, solo, setArena, change, au, get pr() { return pr; } };

@@ -8,6 +8,7 @@ import { buildRear } from './rear.js';
 import { lite } from './tier.js';
 import { CARS } from './roster.js';
 import { MEME0 } from './cfg.js';
+import { once, retry } from './load.js';
 import { LIGHT, SHADE, carUniforms, dress, paint, time } from './paint.js';
 import { M, buildKit, buildMeme, buildTop, buildWheel, std, C } from './cars.js';
 
@@ -29,14 +30,14 @@ function fewer(parts, role) {
   return [...keep, [mergeGeometries(rest.map(([g]) => g)), role]];
 }
 export function model(id, lod) {
-  const key = id + (lod ? '.lod' : ''); if (cache.has(key)) return cache.get(key);
-  const p = loader.loadAsync(`${base}cars/${key}.glb`).then(g => {
+  const key = id + (lod ? '.lod' : '');
+  return once(cache, key, () => retry(`car ${key}`, () => loader.loadAsync(`${base}cars/${key}.glb`)).then(g => {
     const out = { body: [], wheels: [[], [], [], []] }; g.scene.updateMatrixWorld(true);
     g.scene.traverse(m => {
       if (!m.isMesh) return; const geo = new THREE.BufferGeometry(), src = m.geometry; for (const k of ['position', 'normal', 'color']) { const a = src.attributes[k]; if (!a) continue; const n = k === 'color' ? 3 : a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); geo.setAttribute(k, new THREE.BufferAttribute(f, n)); }
       geo.setIndex(src.index); geo.applyMatrix4(m.matrixWorld); if (!lod && /paint/.test(m.material.name)) smooth(geo); let o = m; while (o.parent && !/^(body|w\d)$/.test(o.name)) o = o.parent; (o.name[0] === 'w' ? out.wheels[+o.name[1]] : out.body).push([geo, m.material.name]);
     }); if (lite && lod) { out.body = fewer(out.body, 'mix'); out.wheels = out.wheels.map(w => fewer(w, 'misc')); } return out;
-  }).catch(e => { cache.delete(key); throw e; }); cache.set(key, p); return p;
+  }));
 }
 const isMeme = cfg => cfg.body >= MEME0;
 if (!lite) dress(M.black, carUniforms({ paint: '#3a3d44', accent: '#000' }), 5); // wings, splitters and diffusers are woven carbon

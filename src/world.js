@@ -8,6 +8,7 @@ import { makeTrack, N } from './track.js';
 import { ARENAS } from './arenas.js';
 import { LIGHT, SHADE, time } from './paint.js';
 import { std, C } from './cars.js';
+import { once, retry } from './load.js';
 import { lite } from './tier.js';
 import { festivalSite, buildFestival } from './festival.js';
 import { buildBay, wet } from './bay.js';
@@ -68,9 +69,9 @@ const SPONSORS = [['REDLINE', '#d7141a', '#fff'], ['VOLTA', '#f4f4f0', '#0b5bd3'
 const boards = () => canvas(4096, 128, (x, w, h) => { const st = w / 10; SPONSORS.forEach(([t, b, f], i) => { x.fillStyle = b; x.fillRect(i * st, 0, st, h); x.fillStyle = f; x.font = `italic 700 ${h * .82}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, (i + .5) * st, h * .54, st * .84); }); });
 
 const tl = new THREE.TextureLoader(), gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), props = new Map();
-const tex = async (n, srgb, wrap = true) => { const t = await tl.loadAsync(`${base}${n}.webp`); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 3 : 8; return t; };
+const tex = async (n, srgb, wrap = true) => { const t = await retry(n, () => tl.loadAsync(`${base}${n}.webp`)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 3 : 8; return t; };
 /** [geometry, material] pairs of a prop, flattened to metres. Shared between arenas, so never disposed. */
-const prop = p => { if (!props.has(p)) props.set(p, gl.loadAsync(`${base}${p}.glb`).then(g => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const a = m.geometry.attributes[k]; if (!a) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j); q.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } q.setIndex(m.geometry.index); q.applyMatrix4(m.matrixWorld); q.userData.keep = true; m.material.userData.keep = true; o.push([q, m.material, m.name]); }); return o; })); return props.get(p); };
+const prop = p => once(props, p, () => retry(p, () => gl.loadAsync(`${base}${p}.glb`)).then(g => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const a = m.geometry.attributes[k]; if (!a) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j); q.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } q.setIndex(m.geometry.index); q.applyMatrix4(m.matrixWorld); q.userData.keep = true; m.material.userData.keep = true; o.push([q, m.material, m.name]); }); return o; }));
 
 /* ---------- land shape ---------- */
 const land = {
@@ -116,7 +117,8 @@ export function createWorld(scene, renderer, quality) {
   }
 
   /** Build an arena. Resolves when it is ready to drive. */
-  async function load(id) {
+  async function load(id) { try { return await make(id); } catch (e) { clear(); throw e; } } // half an arena is no arena: the next try starts clean
+  async function make(id) {
     if (current === id) return T; clear(); current = id; seed = 7; const def = ARENAS.find(a => a.id === id); T = makeTrack(def); L = LOOK[id]; G = new THREE.Group(); const HALF = T.half, WALL = T.wall, Lp = T.L, { X, Y, Z, TX, TZ, K, BANK, DS } = T, G0 = G;
     uCon.tC.value ??= await tex('tex/concrete_wall_008_diff', true); if (G !== G0) return T; const names = [L.ground, L.rock, L.verge, L.road], [skyT, bd, ...ts] = await Promise.all([tex('sky/' + L.sky, true, false), null, ...names.flatMap(n => [tex(`tex/${n}_diff`, true), tex(`tex/${n}_nor`, false)])]); if (G !== G0) return T;
     sky = skyT; sky.wrapS = THREE.RepeatWrapping; sky.minFilter = THREE.LinearMipmapLinearFilter; SUN.set(cos(L.az) * cos(L.el * PI / 180), sin(L.el * PI / 180), sin(L.az) * cos(L.el * PI / 180)); const uRot = { value: L.az - (L.su - .5) * 2 * PI };
