@@ -29,7 +29,7 @@ const ZONE = { sand: [.68, 3.4], water: [.62, 2.2], ice: [.4, 0] }; // grip mult
 export class Race {
   /** emit(type, car, data) drives effects; send(event) shares an event with other players. */
   constructor(track, cars, { emit = () => {}, send = () => {}, laps = LAPS, props = [] } = {}) {
-    Object.assign(this, { track, cars, emit, send, laps, t: 0, live: false, acc: 0, next: 0, missiles: [], hazards: [], orbs: track.orbs.map(o => ({ ...o, off: 0 })), cans: track.cans.map(o => ({ ...o, off: 0 })) });
+    Object.assign(this, { track, cars, emit, send, laps, t: 0, live: false, acc: 0, resets: [], next: 0, missiles: [], hazards: [], orbs: track.orbs.map(o => ({ ...o, off: 0 })), cans: track.cans.map(o => ({ ...o, off: 0 })) });
     const w = this.world = new RAPIER.World({ x: 0, y: -G, z: 0 }), W = track.wall, F = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES; w.timestep = H;
     const mesh = (prof, fr) => w.createCollider(RAPIER.ColliderDesc.trimesh(...track.strip(prof, 2), F).setFriction(fr).setRestitution(.12).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setCollisionGroups(mask(GROUND, CAR | PROP)));
     mesh([[-W - 8, 0], [-track.half, 0], [track.half, 0], [W + 8, 0]], .5); mesh([[-W, 60], [-W, -1]], .12); mesh([[W, -1], [W, 60]], .12); // far taller than any jump, so nobody leaves the arena
@@ -46,16 +46,24 @@ export class Race {
     const b = c.body, q = yaw(h); b.setTranslation({ x: p.x, y: p.y + .02, z: p.z }, true); b.setRotation(q, true); b.setLinvel({ x: p.tx * v, y: 0, z: p.tz * v }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
     Object.assign(c, { x: p.x, y: p.y, z: p.z, q, h, vx: p.tx * v, vy: 0, vz: p.tz * v, loc: p, s: p.s, prev: null });
   }
-  reset(c) { const g = this.track.gap, s = g && c.s > g.s - 45 && c.s < g.end + 2 ? g.end + 8 : c.s; c.prog += s - c.s; /* never put back into the hole, nor too close to jump it */ this.put(c, this.track.at(s, cl(c.loc.lat, -4, 4)), this.track.at(s).h, s === c.s ? 9 : 4); c.ghost = max(c.ghost, 1.8); c.stuck = c.flip = 0; this.emit('reset', c); }
+  /** why: flipped, stuck, outside, below, above, destroyed, manual or invalid. Kept in `resets` for tools/resets.mjs. */
+  reset(c, why = 'manual') {
+    const v = speed(c), near = { zone: c.zone || null, hazards: this.hazards.filter(h => hypot(h.x - c.x, h.z - c.z) < 12).length, cars: this.cars.filter(o => o !== c && hypot(o.x - c.x, o.z - c.z) < 12).length, ramp: this.track.ramps.some(r => { const d = this.track.wrap(c.s - r.s); return d > -5 && d < r.len + 60; }) };
+    if (this.resets.length < 200) this.resets.push({ why, track: this.track.def.id, t: +this.t.toFixed(2), s: Math.round(c.s), lat: +c.loc.lat.toFixed(1), dy: +(c.y - c.loc.y).toFixed(1), v: +v.toFixed(1), car: c.id, type: c.st.name, hits: [...(c.hits || [])], near });
+    // Never into the hole. Whoever fell in goes on from the far side; whoever stopped short of it goes back for a run-up, so a reset never beats the jump.
+    const g = this.track.gap, again = this.t - (c.resetAt ?? -9) < 4 && !!c.resetAt; let s = c.s; if (g && s > g.s - 45 && s < g.end + 2) s = s > g.s || why === 'below' ? g.end + 8 : g.s - 110; else if (again) s -= 10; // twice in a row: try a different spot, never further ahead
+    const lats = again ? [0, 3.5, -3.5] : [cl(c.loc.lat, -4, 4), 0, 3.5, -3.5], free = l => { const p = this.track.at(s, l); return !this.cars.some(o => o !== c && !o.out && hypot(o.x - p.x, o.z - p.z) < 5); };
+    c.prog += s - c.s; c.resetAt = this.t; const p = this.track.at(s, lats.find(free) ?? lats[0]); this.put(c, p, p.h, s === c.s ? 9 : 4); c.ghost = max(c.ghost, 1.8); c.stuck = c.flip = 0; this.emit('reset', c, { why });
+  }
   /** Side wind right now, 0..1: comes and goes so you can time it. */
   gust() { return max(0, sin(this.t * .62) + sin(this.t * .27 + 1)) / 2; }
   get(id) { return this.cars.find(c => c.id === id); }
-  rank() { return [...this.cars].sort((a, b) => a.finish && b.finish ? a.finish - b.finish : a.finish ? -1 : b.finish ? 1 : b.prog - a.prog); }
+  rank() { return [...this.cars].sort((a, b) => a.finish && b.finish ? a.finish - b.finish || b.prog - a.prog || a.id - b.id : a.finish ? -1 : b.finish ? 1 : b.prog - a.prog); }
 
   /* ---------- skills ---------- */
   pick(c, i) { if (!c.offer?.[i]) return; c.item = c.offer[i]; c.offer = null; this.emit('pick', c); }
-  use(c) { if (!c.item || c.out || !this.live) return; const k = c.item; c.item = null; this.cast(c, k); }
-  ability(c) { if (c.cool > 0 || c.out || !this.live) return; c.cool = COOLDOWN[c.st.ab]; this.cast(c, c.st.ab, 1); }
+  use(c) { if (!c.item || c.out || c.finish || !this.live) return; const k = c.item; c.item = null; this.cast(c, k); }
+  ability(c) { if (c.cool > 0 || c.out || c.finish || !this.live) return; c.cool = COOLDOWN[c.st.ab]; this.cast(c, c.st.ab, 1); }
   /** Closest rival within reach of a slam. */
   prey(c, r = 8) { let b = null; for (const o of this.cars) if (o !== c && !o.out && !o.finish && !o.ghost) { const d = hypot(o.x - c.x, o.y - c.y, o.z - c.z); if (d < r) { r = d; b = o; } } return b; }
   /** Attack with the car itself: spend nitro to lunge into the nearest rival. Returns false when it cannot. */
@@ -100,7 +108,7 @@ export class Race {
   blame(c, by) { if (by !== undefined && by !== c.id) { c.by = by; c.byT = 4; } }
   /** Damage from direction d (car space, pointing at the side that was hit). */
   hurt(c, a, d) {
-    if (c.out || !c.local) return; const l = hypot(...d) || 1, e = { k: 'hit', id: c.id, a: +a.toFixed(1), d: d.map(v => +(v / l).toFixed(2)) }; if (!c.finish) c.hp -= a * c.tough * (c.titan ? .3 : 1); this.emit('crash', c, e); this.send(e);
+    if (c.out || !c.local) return; const l = hypot(...d) || 1, e = { k: 'hit', id: c.id, a: +a.toFixed(1), d: d.map(v => +(v / l).toFixed(2)) }; if (!c.finish) c.hp -= a * c.tough * (c.titan ? .3 : 1); this.emit('crash', c, e); this.send(e); (c.hits ??= []).push({ t: +this.t.toFixed(1), a: e.a, by: c.byT > 3.9 ? c.by : null }); if (c.hits.length > 4) c.hits.shift();
     if (c.hp <= 0) { c.hp = 0; c.out = 2.6; c.offer = null; this.kick(c, 0, 5, 0); c.body.applyTorqueImpulse({ x: (rnd() - .5) * 5 * c.m, y: 0, z: (rnd() - .5) * 4 * c.m }, true); this.emit('wreck', c); if (c.byT > 0) { const k = { k: 'down', id: c.id, by: c.by }; c.byT = 0; this.event(k); this.send(k); } }
   }
 
@@ -116,10 +124,10 @@ export class Race {
     const lead = max(...cars.filter(c => !c.bot).map(c => c.prog), -1e9);
     for (const c of cars) {
       if (c.hitCd <= 0) c.hitMax = 0; const ti = c.titan; for (const k of TIMERS) if (c[k] > 0) c[k] = max(0, c[k] - dt); if (ti > 0 && !c.titan) this.mass(c, 1);
-      c.cool = this.live ? max(0, c.cool - dt) : c.cool; const phased = c.ghost > 0; if (phased !== c.phased) { c.phased = phased; c.col.setCollisionGroups(phased ? PHASE : DRIVE); }
+      c.cool = this.live ? max(0, c.cool - dt) : c.cool; const phased = c.ghost > 0 || !!c.finish || !!c.phased && cars.some(o => o !== c && hypot(o.x - c.x, o.y - c.y, o.z - c.z) < 4.6); /* finished cars drive through the rest; nobody turns solid inside another car */ if (phased !== c.phased) { c.phased = phased; c.col.setCollisionGroups(phased ? PHASE : DRIVE); }
       if (c.local) {
         let inp = !this.live ? { ...IDLE, brake: 1 } : !c.bot && !c.finish ? { ...IDLE, ...inputs[c.id] } : this.think(c, lead > -1e8 ? lead : c.prog);
-        if (c.finish) inp = { ...inp, nitro: false, top: .6 }; if (c.out > 0) { inp = IDLE; if ((c.out -= dt) <= 0) { c.out = 0; c.hp = 100; this.reset(c); emit('fixed', c); } }
+        if (c.finish) inp = { ...inp, nitro: false, top: .6 }; if (c.out > 0) { inp = IDLE; if ((c.out -= dt) <= 0) { c.out = 0; c.hp = 100; this.reset(c, 'destroyed'); emit('fixed', c); } }
         this.drive(c, inp);
       } else this.follow(c);
     }
@@ -172,6 +180,8 @@ export class Race {
       // beta follows the stick in a drift; otherwise the car is eased back in line with where it is going.
       const line = mu * (G + .0022 * v * v) / max(9, v), turnIn = inp.brake && vf > 9 ? 1.22 : 1, want = c.drifting ? -c.steer * line * .85 + 4.5 * (beta - c.steer * .62) : -c.steer * min(1.7, line * .95 * turnIn) * cl(vf / 5, -1, 1) + (abs(beta) > .12 ? 3.2 * (beta - sign(beta) * .12) : 0);
       if (!c.out) M[1] += m * 1.75 * (cl(want, -2.8, 2.8) - w.y) * (c.drifting ? 8 : 3 + 5 * min(1, abs(beta) / .28)) * on * (c.slick ? .2 : 1);
+      // Anti-roll: normal body roll is free, but past about 6 degrees a sideways landing is held down instead of tipping the car over on its own grip.
+      const roll = up[0] * fz - up[2] * fx - c.loc.bank, tip = abs(roll) > .1 && up[1] > 0 && !c.out ? roll - sign(roll) * .1 : 0; if (tip) { const r = m * .42 * (tip * 60 - (w.x * fw[0] + w.y * fw[1] + w.z * fw[2]) * 7); for (let i = 0; i < 3; i++) M[i] += fw[i] * r; }
       F[1] -= m * .0022 * v * v * on; M[0] -= m * w.x * 1.2; M[2] -= m * w.z * 1.2;
       if (c.drifting && v > 14) { c.tank = min(1, c.tank + dt * .017 * c.pk.drift * min(10, abs(vl))); if (inp.gas) { const p = min(6, abs(sin(beta)) * 8.5) * c.pk.drift, q = -c.steer * 7; F[0] += (c.vx * p + c.vz * q) / v * m; F[2] += (c.vz * p - c.vx * q) / v * m; } }
       // Against a wall the car is eased off it and its nose turned along the road, instead of grinding there with the gas down.
@@ -193,7 +203,7 @@ export class Race {
   read(c) { c.prev = { x: c.x, y: c.y, z: c.z, q: c.q }; const p = c.body.translation(), r = c.body.rotation(), v = c.body.linvel(); c.x = p.x; c.y = p.y; c.z = p.z; c.q = { x: r.x, y: r.y, z: r.z, w: r.w }; c.vx = v.x; c.vy = v.y; c.vz = v.z; const f = rot(r, 0, 0, 1); if (hypot(f[0], f[2]) > .2) c.h = atan2(f[0], f[2]); }
   /** After the physics step: spot crashes, count progress, rescue cars that are stuck, upside down or lost. */
   settle(c) {
-    const T = this.track, was = c.air0 || 0; this.read(c); const dx = c.vx - c.pre[0], dy = c.vy - c.pre[1], dz = c.vz - c.pre[2], fl = hypot(dx, dz), hit = fl + max(0, abs(dy) - 6);
+    const T = this.track, was = c.air0 || 0; this.read(c); if (!Number.isFinite(c.x + c.y + c.z + c.vx + c.vy + c.vz + c.q.x + c.q.w)) { c.loc = T.at(c.s); c.vx = c.vz = 0; return this.reset(c, 'invalid'); } const dx = c.vx - c.pre[0], dy = c.vy - c.pre[1], dz = c.vz - c.pre[2], fl = hypot(dx, dz), hit = fl + max(0, abs(dy) - 6);
     const foe = hit > .8 && this.prey(c, 5.4), slammed = foe && foe.local && foe.slam > 0 && !c.slam; if (foe && c.slam > .05) { c.slam = .05; c.safe = .7; const { tx, tz } = c.loc, on = c.pre[0] * tx + c.pre[2] * tz, side = (c.vz * tx - c.vx * tz) * .3; c.body.setLinvel({ x: tx * on - tz * side, y: min(c.vy, 1), z: tz * on + tx * side }, true); this.read(c); /* the attacker drives through the hit */ if (!foe.local) { this.emit('slammed', foe, c); this.send({ k: 'bash', id: c.id, to: foe.id }); } } // the attacker's game decides; the friend's game applies it
     if (c.noise <= 0 && hit > (slammed ? .8 : 2.6) && hit > c.hitMax * 1.4 && !c.out && this.live) { const a = cl((hit - 1.8) * 1.9, .5, 45), d = unrot(c.q, -dx, -dy * .3, -dz); c.hitCd = .22; c.hitMax = hit; if (c.shield > 0) { c.shield = max(0, c.shield - 2.5); this.emit('blocked', c); } else {
         // Car against car: whoever drove into the other comes off better, and a slam much better.
@@ -207,7 +217,7 @@ export class Race {
     if (was > .5 && !c.air) { this.emit('land', c, { t: was }); } c.air0 = c.air;
     if (!this.live || c.out) return;
     const up = 1 - 2 * (c.q.x ** 2 + c.q.z ** 2); c.flip = up < .35 && c.air < 9 ? c.flip + H : 0; if (c.bot || c.finish) c.stuck = speed(c) < 3 ? c.stuck + H : 0;
-    if (c.flip > 1.3 || c.stuck > 2.4 || abs(c.loc.lat) > T.wall + .4 || c.y < c.loc.y - 4 || T.gap && c.s > T.gap.s && c.s < T.gap.end && c.y < c.loc.cy - 1.3 || c.y > c.loc.y + 40) this.reset(c);
+    const why = c.flip > 1.3 ? 'flipped' : c.stuck > 2.4 ? 'stuck' : abs(c.loc.lat) > T.wall + .4 ? 'outside' : c.y < c.loc.y - 4 || T.gap && c.s > T.gap.s && c.s < T.gap.end && c.y < c.loc.cy - 1.3 ? 'below' : c.y > c.loc.y + 40 ? 'above' : ''; if (why) this.reset(c, why);
     if (!c.finish && c.prog >= this.laps * T.L) { c.finish = this.t; this.emit('finish', c); this.send({ k: 'fin', id: c.id, t: this.t }); }
     let dft = false; const v = speed(c); if (v > 25) for (const o of this.cars) if (o !== c) { const g = o.prog - c.prog; if (g > 4 && g < 26 && abs(o.loc.lat - c.loc.lat) < 2.2) dft = true; } c.draft = cl(c.draft + (dft ? H : -H * 2), 0, 1); if (dft) c.tank = min(1, c.tank + H * .07);
   }

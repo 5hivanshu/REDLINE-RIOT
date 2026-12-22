@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, newCar, speed, init, H, LAPS } from '../src/race.js';
-import { makeTrack, N } from '../src/track.js';
+import { makeTrack, angDiff, N } from '../src/track.js';
 import { ARENAS } from '../src/arenas.js';
 import { CARS, SKILLS, CATS } from '../src/roster.js';
+import { stock } from '../src/cfg.js';
 await init();
 const T = makeTrack(ARENAS[0]), solo = (body = 14, track = T, o) => { const c = newCar(0, { body }, 0, true, false), r = new Race(track, [c], o); r.live = true; return [r, c]; };
 const run = (r, s, inp) => { for (let i = 0; i < s * 60; i++) r.tick(1 / 60, { 0: typeof inp === 'function' ? inp() : inp }); };
@@ -92,4 +93,27 @@ test('the broken bridge: racing speed clears it, a slow car is put back on the f
   const t = makeTrack(ARENAS.find(a => a.gap || a.ramps.some(r => r.gap))), g = t.gap, jump = v => { let resets = 0, dip = 9; const [r, c] = solo(14, t, { emit: k => { if (k === 'reset') resets++; } }), p = t.at(g.s - 60); r.put(c, p, p.h, v); for (let i = 0; i < 60 * 8 && t.wrap(c.s - g.end) < 30; i++) { r.tick(1 / 60, { 0: { gas: v > 20 || speed(c) < v ? 1 : 0, steer: 0 } }); if (t.wrap(c.s - g.s) > 0) dip = Math.min(dip, c.y - c.loc.cy); if (resets) break; } const out = { resets, s: t.wrap(c.s - g.end), dip, lat: c.loc.lat, hp: c.hp }; r.free(); return out; };
   for (const v of [34, 45, 60, 75]) { const j = jump(v); console.log(v, 'm/s', JSON.stringify(j)); assert.equal(j.resets, 0, v + ' m/s falls in'); } const slow = jump(9); console.log('slow', JSON.stringify(slow)); assert.equal(slow.resets, 1); assert.ok(slow.s > 5 && slow.s < 12);
   const [r, c] = solo(14, t), a = t.at(g.s - 20); r.put(c, a, a.h, 20); const was = c.prog; r.cast(c, 'warp'); assert.ok(c.s > g.end, 'a warp never drops you in the hole'); assert.ok(c.prog > was); r.free();
+});
+
+/* ---------- Phase 1: recovery, fairness, frame rates ---------- */
+const seeded = (n, f) => { const old = Math.random; Math.random = () => { n = n + 0x6D2B79F5 | 0; let t = Math.imul(n ^ n >>> 15, 1 | n); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; try { return f(); } finally { Math.random = old; } };
+test('Red Canyon: landing the last jump sideways in a pack does not roll cars over', () => seeded(15838, () => { // before the anti-roll assist this same race had 5 roll-overs in the first lap
+  const t = makeTrack(ARENAS.find(a => a.id === 'canyon')), r = new Race(t, Array.from({ length: 6 }, (_, i) => newCar(i, { ...stock((22 + i * 7) % CARS.length), driver: (2 + i) % 7 }, i, true, true)), { laps: 1, props: t.props }); r.live = true;
+  for (let i = 0; i < 60 * 60 && r.cars.some(c => !c.finish); i++) r.tick(1 / 60); assert.ok(r.cars.every(c => c.finish)); assert.deepEqual(r.resets.filter(x => x.why !== 'destroyed'), []); r.free();
+}));
+test('handling is the same at 30, 60, 90, 120 and 144 pictures a second', () => {
+  const run = hz => { const [r, c] = solo(14); for (let i = 0; i < hz * 6; i++) { const t = i / hz; r.tick(1 / hz, { 0: { gas: 1, steer: t > 3 && t < 4 ? .4 : 0, brake: t > 5 ? 1 : 0 } }); } const o = [c.prog, c.loc.lat, speed(c)]; r.free(); return o; }, a = run(120);
+  for (const hz of [30, 60, 90, 144]) { const b = run(hz); console.log(hz, b.map(v => v.toFixed(2)).join(' ')); assert.ok(Math.abs(a[0] - b[0]) < 2.5 && Math.abs(a[1] - b[1]) < .8 && Math.abs(a[2] - b[2]) < 1.5, hz + ' Hz drives differently'); }
+});
+test('recovery: right way round, on the road, clear of other cars, no free metres, no loops', () => {
+  const t = makeTrack(ARENAS[0]), r = new Race(t, Array.from({ length: 6 }, (_, i) => newCar(i, stock(14), i, true, false))); r.live = true; r.t = 20; const [c, ...o] = r.cars, p = t.at(400, 3);
+  r.put(c, p, p.h + 2.5, 0); o.forEach((x, i) => { const q = t.at(400 + i, i % 2 ? 3 : 2); r.put(x, q, q.h, 0); }); const was = c.prog; r.reset(c, 'flipped'); assert.ok(c.prog <= was); assert.ok(Math.abs(angDiff(t.at(c.s).h, c.h)) < .01); assert.ok(Math.abs(c.loc.lat) < t.half); assert.ok(o.every(x => Math.hypot(x.x - c.x, x.z - c.z) >= 5), 'spawned inside a car'); assert.ok(c.ghost > 1);
+  r.t += 1; const s = c.s; r.reset(c, 'stuck'); assert.ok(c.s < s, 'the second try is somewhere else'); assert.deepEqual(r.resets.map(x => x.why), ['flipped', 'stuck']);
+  c.body.setTranslation({ x: NaN, y: 0, z: 0 }, true); r.tick(1 / 60); assert.ok(Number.isFinite(c.x), 'recovers from a broken position'); r.free();
+  const b = makeTrack(ARENAS.find(a => a.id === 'bay')), [q, k] = solo(14, b), l = b.at(b.gap.s - 20); q.put(k, l, l.h, 0); const pr = k.prog; q.reset(k); assert.ok(k.prog < pr, 'a reset is not a way round the jump'); q.free();
+});
+test('race rules: no laps for driving backwards, one finish each, steady order for ties, nothing before the start', () => {
+  let fins = 0; const t = makeTrack(ARENAS[0]), [r, c] = solo(14, t, { emit: k => { if (k === 'finish') fins++; }, laps: 1 }), p = t.at(30);
+  r.put(c, p, p.h, 0); c.prog = 30; for (let i = 0; i < 60 * 6; i++) r.tick(1 / 60, { 0: { brake: 1 } }); assert.ok(c.prog < 30 && !c.finish); r.put(c, t.at(t.L - 12), t.at(t.L - 12).h, 40); c.prog = t.L - 12; for (let i = 0; i < 120; i++) r.tick(1 / 60, { 0: { gas: 1 } }); assert.equal(fins, 1); const when = c.finish; r.reset(c); for (let i = 0; i < 60; i++) r.tick(1 / 60, {}); assert.equal(c.finish, when); assert.equal(fins, 1); c.item = 'shock'; r.use(c); assert.equal(c.item, 'shock', 'finished cars stop fighting'); r.free();
+  const g = new Race(t, [0, 1, 2].map(i => newCar(i, stock(14), i, true, false))); g.cars.forEach(x => { x.finish = 50; x.prog = 100; }); assert.deepEqual(g.rank().map(x => x.id), [0, 1, 2]); const x = g.cars[0]; x.finish = 0; x.cool = 0; x.item = 'surge'; g.ability(x); g.use(x); assert.equal(x.item, 'surge'); assert.equal(x.cool, 0); g.free();
 });
