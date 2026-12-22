@@ -6,6 +6,13 @@
 <link rel="stylesheet" href="/src/style.css"></head>
 <body>
 <canvas id="gl"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="wBev" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="b"/><feSpecularLighting in="b" surfaceScale="5" specularConstant=".95" specularExponent="22" lighting-color="#fff" result="s"><feDistantLight azimuth="235" elevation="48"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s"/><feDiffuseLighting in="b" surfaceScale="4" diffuseConstant="1.25" lighting-color="#fff" result="d"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting><feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1" result="l"/><feComposite in="l" in2="SourceAlpha" operator="in" result="l"/><feComposite in="l" in2="s" operator="arithmetic" k2="1" k3=".6"/></filter>
+  <linearGradient id="wMet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#8d95a0"/><stop offset=".5" stop-color="#e6eaef"/><stop offset=".72" stop-color="#555c66"/><stop offset="1" stop-color="#b4bbc4"/></linearGradient>
+  <radialGradient id="wHub" cx=".38" cy=".26" r=".85"><stop offset="0" stop-color="#4a5059"/><stop offset=".5" stop-color="#1a1c21"/><stop offset="1" stop-color="#070809"/></radialGradient>
+  <linearGradient id="wGls" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <pattern id="wCar" width="7" height="7" patternUnits="userSpaceOnUse"><path fill="#fff" fill-opacity=".13" d="M0 0h3.5v3.5H0zM3.5 3.5H7V7H3.5z"/><path fill="#000" fill-opacity=".15" d="M3.5 0H7v3.5H3.5zM0 3.5h3.5V7H0z"/></pattern>
+</defs></svg>
 <div id="bars"></div>
 <main id="menu" hidden>
   <h1>Redline <span>Riot</span></h1>
@@ -42,13 +49,7 @@
   <div id="wrong" hidden>Wrong way</div><div id="pops" aria-live="polite"></div>
   <div id="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> drift, fills nitro <kbd>Shift</kbd> nitro <kbd>1 2 3</kbd> choose skill <kbd>E</kbd> use it <kbd>Q</kbd> car ability <kbd>F</kbd> slam a rival <kbd>R</kbd> reset</div>
   <div id="touch">
-    <div id="wheel" role="img" aria-label="Steering wheel: turn it to steer"><svg viewBox="0 0 200 200" aria-hidden="true">
-      <defs><linearGradient id="wl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4f57"/><stop offset=".3" stop-color="#23262b"/><stop offset="1" stop-color="#0c0d10"/></linearGradient><linearGradient id="wm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9dee4"/><stop offset=".45" stop-color="#767d87"/><stop offset="1" stop-color="#2d3138"/></linearGradient><radialGradient id="wh" cx=".4" cy=".3"><stop offset="0" stop-color="#3b4048"/><stop offset="1" stop-color="#0d0e11"/></radialGradient><pattern id="wc" width="6" height="6" patternUnits="userSpaceOnUse"><path fill="#191b1f" d="M0 0h6v6H0z"/><path fill="#2b2f35" d="M0 0h3v3H0zM3 3h3v3H3z"/></pattern></defs>
-      <path d="M24 86Q60 80 78 76L122 76Q140 80 176 86L176 112Q146 112 130 124L116 172L84 172L70 124Q54 112 24 112Z" fill="url(#wc)" stroke="url(#wm)" stroke-width="2.5"/><path d="M90 134h20l-5 30h-10z" fill="#08090b"/>
-      <path d="M100 9C150 9 189 48 189 99C189 128 178 152 160 169C153 176 144 178 134 178L66 178C56 178 47 176 40 169C22 152 11 128 11 99C11 48 50 9 100 9Z" fill="none" stroke="#050506" stroke-width="23"/><path d="M100 9C150 9 189 48 189 99C189 128 178 152 160 169C153 176 144 178 134 178L66 178C56 178 47 176 40 169C22 152 11 128 11 99C11 48 50 9 100 9Z" fill="none" stroke="url(#wl)" stroke-width="19"/><path d="M100 9C150 9 189 48 189 99C189 128 178 152 160 169C153 176 144 178 134 178L66 178C56 178 47 176 40 169C22 152 11 128 11 99C11 48 50 9 100 9Z" fill="none" stroke="#e23a34" stroke-width="1.4" stroke-dasharray="4 4" opacity=".75"/><path d="M92 9.300Q100 8.7 108 9.3" fill="none" stroke="#f0403a" stroke-width="19"/>
-      <path d="M31 62Q48 26 86 19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".28"/>
-      <circle cx="100" cy="100" r="30" fill="url(#wh)" stroke="url(#wm)" stroke-width="3"/><path d="M89 113l5-26h12q8 0 7 7q-1 7-8 8l5 11h-7l-5-10h-2l-2 10zm9-15h5q3 0 3-3t-2-3h-5z" fill="#f0403a" transform="translate(1.5 0)"/>
-      <circle cx="54" cy="98" r="7" fill="#f0403a" stroke="#0008" stroke-width="2"/><circle cx="146" cy="98" r="7" fill="#f2b32c" stroke="#0008" stroke-width="2"/></svg></div>
+    <div id="wheel" role="img" aria-label="Steering wheel: turn it to steer"><svg viewBox="0 0 200 200" aria-hidden="true"></svg></div>
     <button data-k="brake"><span>Brake</span></button><button data-k="gas"><span>Gas</span></button>
     <button data-k="drift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21c0-4 5-4 5-8s-4-4-3-10M14 21c0-4 5-4 5-8s-4-4-3-10"/></svg><span>Drift</span></button><button data-k="nitro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 9-13h-6z"/></svg><span>Nitro</span></button>
   </div>
