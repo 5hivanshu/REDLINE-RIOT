@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Redline Riot</title><meta name="description" content="Pick a car, make it yours, and race up to five friends across four arenas in your browser.">
+<title>Redline Riot</title><meta name="description" content="Pick a car, make it yours, and race up to five friends across five arenas in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23121316'/><path d='M7 25 14 7h11l-3 8h-6l5 10h-6l-4-9-3 9z' fill='%23e0161c'/></svg>">
 <link rel="stylesheet" href="/src/style.css"></head>
 <body>
@@ -9,6 +9,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <filter id="wBev" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="b"/><feSpecularLighting in="b" surfaceScale="5" specularConstant=".95" specularExponent="22" lighting-color="#fff" result="s"><feDistantLight azimuth="235" elevation="48"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s"/><feDiffuseLighting in="b" surfaceScale="4" diffuseConstant="1.25" lighting-color="#fff" result="d"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting><feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1" result="l"/><feComposite in="l" in2="SourceAlpha" operator="in" result="l"/><feComposite in="l" in2="s" operator="arithmetic" k2="1" k3=".6"/></filter>
   <linearGradient id="wMet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#8d95a0"/><stop offset=".5" stop-color="#e6eaef"/><stop offset=".72" stop-color="#555c66"/><stop offset="1" stop-color="#b4bbc4"/></linearGradient>
+  <linearGradient id="gRpm" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#f3f1ea"/><stop offset=".55" stop-color="#ffb81f"/><stop offset="1" stop-color="#ff2a2f"/></linearGradient>
   <radialGradient id="wHub" cx=".38" cy=".26" r=".85"><stop offset="0" stop-color="#4a5059"/><stop offset=".5" stop-color="#1a1c21"/><stop offset="1" stop-color="#070809"/></radialGradient>
   <linearGradient id="wGls" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
   <pattern id="wCar" width="7" height="7" patternUnits="userSpaceOnUse"><path fill="#fff" fill-opacity=".13" d="M0 0h3.5v3.5H0zM3.5 3.5H7V7H3.5z"/><path fill="#000" fill-opacity=".15" d="M3.5 0H7v3.5H3.5zM0 3.5h3.5V7H0z"/></pattern>
@@ -43,8 +44,8 @@
   <div id="tl"><div id="pos"><b>1</b><i>/6</i></div><div id="lap"><b></b><span></span></div></div>
   <ol id="board"></ol><canvas id="map" width="360" height="360"></canvas>
   <div id="offer" hidden></div>
-  <div id="skills"><button id="item" class="sk"><kbd>E</kbd><i></i><span>Pick up an orb</span></button><button id="sig" class="sk"><kbd>Q</kbd><i></i><span></span><u></u></button><button id="slam" class="sk"><kbd>F</kbd><i>⇥</i><span>Slam</span><u></u></button></div>
-  <div id="dash"><svg viewBox="0 0 220 220" aria-hidden="true"><path class="tr" d="M40 180A99 99 0 1 1 180 180"/><path id="rpm" d="M40 180A99 99 0 1 1 180 180" pathLength="100"/></svg><b id="kmh">0</b><small>km/h</small><em id="gear">1</em>
+  <div id="skills"><button id="item" class="sk"><kbd>E</kbd><i></i><span>Pick up an orb</span></button><button id="sig" class="sk"><kbd>Q</kbd><i></i><span></span><u></u></button><button id="slam" class="sk"><kbd>F</kbd><i></i><span>Slam</span><u></u></button></div>
+  <div id="dash"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="dk" cx="110" cy="110" r="108"/><path class="tr" d="M40 180A99 99 0 1 1 180 180"/><path class="rl" d="M40 180A99 99 0 1 1 180 180" pathLength="100"/><path id="rpm" d="M40 180A99 99 0 1 1 180 180" pathLength="100"/><path class="tk" d="M49 171A86 86 0 1 1 171 171" pathLength="100"/></svg><b id="kmh">0</b><small>km/h</small><em id="gear">1</em>
     <div class="bar nit"><u></u><span>Nitro</span></div><div class="bar hp"><u></u><span>Car</span></div></div>
   <div id="flow" hidden><span></span><b></b><i></i><u></u></div><div id="wrong" hidden>Wrong way</div><div id="pops" aria-live="polite"></div>
   <div id="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> drift, fills nitro <kbd>Shift</kbd> nitro <kbd>1 2 3</kbd> choose skill <kbd>E</kbd> use it <kbd>Q</kbd> car ability <kbd>F</kbd> slam a rival <kbd>R</kbd> reset</div>

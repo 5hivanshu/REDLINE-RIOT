@@ -66,7 +66,7 @@ test('a slam across the network hurts the friend once, and cannot be faked', () 
 
 test('no jump leaves the arena: launched high, fast and sideways, cars come down on the road', () => {
   for (const def of ARENAS) { const t = makeTrack(def); let worst = 0, resets = 0, n = 0; const [r, c] = solo(14, t, { emit: k => { if (k === 'reset') resets++; } });
-    for (let s = 20; s < t.L; s += 61) for (const [out, up, v] of [[0, 9, 60], [.35, 11, 55], [-.35, 11, 55], [.7, 7, 45], [-.7, 14, 45]]) {
+    for (let s = 20; s < t.L; s += 61) if (!t.gap || s < t.gap.s - 190 || s > t.gap.end) for (const [out, up, v] of [[0, 9, 60], [.35, 11, 55], [-.35, 11, 55], [.7, 7, 45], [-.7, 14, 45]]) {
       const p = t.at(s, Math.sign(out) * 3), a = p.h - out; r.put(c, p, p.h, 0); c.hp = 100; c.out = 0; c.body.setTranslation({ x: p.x, y: p.y + 1, z: p.z }, true); c.body.setLinvel({ x: Math.sin(a) * v, y: up, z: Math.cos(a) * v }, true); r.read(c); n++;
       for (let i = 0; i < 200; i++) { r.tick(1 / 60, { 0: { gas: 1, steer: 0 } }); worst = Math.max(worst, Math.abs(c.loc.lat)); if (i > 20 && !c.air) break; }
       assert.ok(!c.air, `${def.id} s=${s} never landed`);
@@ -86,4 +86,10 @@ test('brakes bite, still let you steer, and a wall does not hold the car', () =>
   const roll = at({ steer: 1, gas: .6 }), brake = at({ steer: 1, brake: 1 }), straight = at({ brake: 1, steer: 0 }); console.log('0.8 s at 40 m/s: turned', roll.turn.toFixed(2), 'braking', brake.turn.toFixed(2), 'left', straight.v.toFixed(0));
   assert.ok(straight.v < 21, 'strong'); assert.ok(brake.turn > roll.turn * .9, 'turns while braking');
   for (const side of [1, -1]) { const w = at({ gas: 1, steer: 0 }, side * (T.wall - 2), side * .25); assert.ok(w.v > 32 && w.later > .9, `side ${side}: ${JSON.stringify(w)}`); }
+});
+
+test('the broken bridge: racing speed clears it, a slow car is put back on the far side', () => {
+  const t = makeTrack(ARENAS.find(a => a.gap || a.ramps.some(r => r.gap))), g = t.gap, jump = v => { let resets = 0, dip = 9; const [r, c] = solo(14, t, { emit: k => { if (k === 'reset') resets++; } }), p = t.at(g.s - 60); r.put(c, p, p.h, v); for (let i = 0; i < 60 * 8 && t.wrap(c.s - g.end) < 30; i++) { r.tick(1 / 60, { 0: { gas: v > 20 || speed(c) < v ? 1 : 0, steer: 0 } }); if (t.wrap(c.s - g.s) > 0) dip = Math.min(dip, c.y - c.loc.cy); if (resets) break; } const out = { resets, s: t.wrap(c.s - g.end), dip, lat: c.loc.lat, hp: c.hp }; r.free(); return out; };
+  for (const v of [34, 45, 60, 75]) { const j = jump(v); console.log(v, 'm/s', JSON.stringify(j)); assert.equal(j.resets, 0, v + ' m/s falls in'); } const slow = jump(9); console.log('slow', JSON.stringify(slow)); assert.equal(slow.resets, 1); assert.ok(slow.s > 5 && slow.s < 12);
+  const [r, c] = solo(14, t), a = t.at(g.s - 20); r.put(c, a, a.h, 20); const was = c.prog; r.cast(c, 'warp'); assert.ok(c.s > g.end, 'a warp never drops you in the hole'); assert.ok(c.prog > was); r.free();
 });

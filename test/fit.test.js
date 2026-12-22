@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeTuner } from '../src/fit.js';
+import { brighten, makeTuner } from '../src/fit.js';
 const play = (speed, early = 8, late = 40) => { const fit = { eco: 0, k: 1 }, t = makeTuner(fit, .68), ecos = []; for (let i = 0; i < early + late; i++) { t(speed(fit), i < early); if (i >= early) ecos.push(fit.eco); } return [fit, new Set(ecos).size]; };
 test('a device held at 30 fps keeps the full picture', () => assert.deepEqual(play(() => 33)[0], { eco: 0, k: 1 }));
 test('a fast device is left alone', () => assert.deepEqual(play(() => 16.7)[0], { eco: 0, k: 1 }));
@@ -10,3 +10,5 @@ const phone = (speed, early = 10, late = 40) => { const fit = { eco: 2, k: 1, re
 test('a phone slowed by scenery gets less scenery, one slowed by pixels gets fewer pixels', () => {
   const a = phone(f => 8 + 26 * f.reach), b = phone(f => 6 + 30 * f.k ** 2); assert.ok(a.reach === .5 && a.k === 1, JSON.stringify(a)); assert.ok(b.reach === 1 && 6 + 30 * b.k ** 2 < 22, JSON.stringify(b)); assert.deepEqual(phone(() => 33), { eco: 2, k: 1, reach: 1 });
 });
+test('failed tries in the countdown do not use up the tries of the race', () => { const fit = { eco: 0, k: 1 }, t = makeTuner(fit, .68), cost = () => 8 + (24 - fit.eco * 3) * fit.k ** 2; for (let i = 0; i < 8; i++) t(22, true); for (let i = 0; i < 60; i++) t(cost(), false); assert.ok(cost() < 20, JSON.stringify(fit)); });
+test('each race starts one step better, up to the full picture', () => { const fit = { eco: 1, k: .8 }, seen = []; while (brighten(fit)) seen.push({ ...fit }); assert.deepEqual(seen.at(-1), { eco: 0, k: 1 }); assert.ok(seen.length === 3); });

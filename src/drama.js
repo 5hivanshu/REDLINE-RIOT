@@ -63,9 +63,9 @@ export function createDrama(scene, fx, lamp) {
       const fx_ = sin(c.h), fz = cos(c.h), p = { x: c.x, y: c.loc.y, z: c.z, fx: fx_, fz, b: d => [c.x - fx_ * d, c.z - fz * d] }; ABILITY[k]?.(c, p); glow(p.x, p.y, p.z, color, big ? 11 : 7, .6, { car: c }); if (me) { flash(p.x, p.y, p.z, color, big ? 480 : 260); wash(color, big ? .3 : .16); }
     },
     blast(x, y, z, near, car) {
-      fx.boom(x, y, z); flash(x, y, z, '#ff9a4a', 1000); dome(x, y, z, '#ffb070', 13, .32, { k: .7 }); glow(x, y, z, '#ff7a2a', 17, 1.1); if (near > .2) { ripple(x, y, z, .05 * near, .65); wash('#ff8a3a', .35 * near); }
+      fx.boom(x, y, z); flash(x, y, z, '#ff9a4a', 1000); glow(x, y, z, '#ff7a2a', 17, 1.1); if (near > .2) { ripple(x, y, z, .05 * near, .65); wash('#ff8a3a', .35 * near); }
       wreckage(x, y, z, car?.vx || 0, car?.vz || 0, car?.cfg.paint || '#5a5f66', lite ? 9 : 16);
-      for (const t of [.16, .34]) after(t, () => { const q = x + R(2.4), w = z + R(2.4); many(18, () => S(q + R(.7), y + 1 + rnd(), w + R(.7), R(7), 4 + rnd() * 8, R(7), { life: .4 + rnd() * .5, s: 1.3, grow: 2.6, c: rnd() < .5 ? '#ff5a10' : '#ffa030', k: 1.8, drag: 2.4, fl: 1, n: 1 })); fx.sparks(q, y + 1, w, 22 * some | 0, '#ffc060', 15); lit = max(lit, 600); });
+      for (const t of [.16, .34]) after(t, () => { const q = x + R(2.4), w = z + R(2.4); many(10, () => S(q + R(.7), y + 1 + rnd(), w + R(.7), R(6), 4 + rnd() * 8, R(6), { life: .7 + rnd() * .7, s: .9, grow: 3, c: '#fff', drag: 2.4, n: 1 })); fx.sparks(q, y + 1, w, 22 * some | 0, '#ffc060', 15); lit = max(lit, 600); });
       many(40, () => S(x + R(5), y + 1 + rnd() * 5, z + R(5), R(2.5), 2 + rnd() * 3, R(2.5), { life: 2 + rnd() * 2, s: .09, c: '#ff8a2a', k: 6, drag: .8, fl: 1 })); // embers hang in the air
     },
     /** Rear jets, a ring and a kick when nitro lights. */

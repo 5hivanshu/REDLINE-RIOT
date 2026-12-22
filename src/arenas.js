@@ -1,4 +1,4 @@
-// Four circuits. Points are [x, height, z]; u is a fraction of the lap. half = asphalt half-width, wall = barrier distance.
+// Five circuits. Points are [x, height, z]; u is a fraction of the lap. half = asphalt half-width, wall = barrier distance.
 // zones = slippery patches [u, length, side, kind]: never wider than half the road, so there is always a clean line. wind in m/s2, pace = how hard bots drive.
 export const LEVELS = ['', 'Easy', 'Medium', 'Hard', 'Expert'];
 export const ARENAS = [
@@ -14,4 +14,8 @@ export const ARENAS = [
   { id: 'harbor', name: 'Neon Harbor', line: 'Deep puddles, square corners, walls close by', level: 3, pace: 1, wind: 0, zones: [[.11, 20, .5, 'water'], [.255, 22, -.5, 'water'], [.385, 20, .5, 'water'], [.475, 22, -.5, 'water'], [.645, 24, .5, 'water'], [.84, 22, -.5, 'water'], [.935, 20, .5, 'water']], half: 8.5, wall: 11, tunnel: [[.3, .35]],
     pts: [[0, 4, -180], [0, 4, 0], [0, 4, 180], [35, 4, 240], [105, 4, 255], [200, 7, 252], [255, 9, 215], [268, 9, 150], [268, 7, 60], [300, 6, 0], [360, 5, -15], [430, 4, -25], [478, 4, -75], [485, 4, -150], [482, 4, -260], [445, 4, -318], [380, 4, -332], [285, 4, -332], [225, 4, -360], [185, 4, -415], [120, 4, -440], [45, 4, -415], [8, 4, -355], [0, 4, -270]],
     ramps: [{ u: .73, len: 16, h: 1.8 }], orbs: [.08, .22, .36, .54, .7, .88], pads: [[.05, 0], [.17, 0], [.42, 3], [.6, -3], [.8, 0]] },
+  // gap = missing road straight after that ramp, in metres. Too slow over it and you lose time, not the race.
+  { id: 'bay', name: 'San Francisco Collapse', line: 'An earthquake tears the city open. Hit the jump fast', level: 4, pace: 1, wind: 0, zones: [[.335, 20, -.5, 'water'], [.45, 22, .5, 'water'], [.72, 22, -.5, 'water'], [.86, 20, .5, 'water']], half: 9, wall: 12.5, tunnel: [[.515, .565]],
+    pts: [[0, 9, -190], [0, 9, -60], [0, 9, 60], [2, 9, 165], [34, 9, 255], [76, 9, 340], [84, 9, 430], [84, 9, 520], [90, 9, 590], [130, 8, 655], [215, 8, 682], [315, 8, 668], [392, 9, 612], [428, 13, 520], [420, 17, 420], [382, 19, 330], [376, 18, 232], [418, 15, 135], [428, 12, 20], [385, 10, -85], [300, 9, -150], [225, 9, -235], [140, 9, -325], [48, 9, -318], [6, 9, -262]],
+    ramps: [{ u: .2475, len: 28, h: 3.4, gap: 34 }], orbs: [.1, .19, .33, .47, .62, .78, .92], pads: [[.05, 0], [.205, 0], [.4, 3], [.68, -3], [.9, 0]] },
 ];

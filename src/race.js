@@ -46,7 +46,7 @@ export class Race {
     const b = c.body, q = yaw(h); b.setTranslation({ x: p.x, y: p.y + .02, z: p.z }, true); b.setRotation(q, true); b.setLinvel({ x: p.tx * v, y: 0, z: p.tz * v }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
     Object.assign(c, { x: p.x, y: p.y, z: p.z, q, h, vx: p.tx * v, vy: 0, vz: p.tz * v, loc: p, s: p.s, prev: null });
   }
-  reset(c) { this.put(c, this.track.at(c.s, cl(c.loc.lat, -4, 4)), this.track.at(c.s).h, 9); c.ghost = max(c.ghost, 1.8); c.stuck = c.flip = 0; this.emit('reset', c); }
+  reset(c) { const g = this.track.gap, s = g && c.s > g.s - 45 && c.s < g.end + 2 ? g.end + 8 : c.s; c.prog += s - c.s; /* never put back into the hole, nor too close to jump it */ this.put(c, this.track.at(s, cl(c.loc.lat, -4, 4)), this.track.at(s).h, s === c.s ? 9 : 4); c.ghost = max(c.ghost, 1.8); c.stuck = c.flip = 0; this.emit('reset', c); }
   /** Side wind right now, 0..1: comes and goes so you can time it. */
   gust() { return max(0, sin(this.t * .62) + sin(this.t * .27 + 1)) / 2; }
   get(id) { return this.cars.find(c => c.id === id); }
@@ -84,7 +84,7 @@ export class Race {
       shock: () => { for (const o of near(26)) { const dx = o.x - c.x, dz = o.z - c.z, d = hypot(dx, dz) || 1, p = 6 + 11 * (1 - d / 26); this.strike(o, dx / d * p, 4, dz / d * p, 10, c.id); } },
       emp: () => { for (const o of others) if (o.prog > c.prog && o.prog - c.prog < 190 && !this.blocked(o)) { o.emp = 2.3; this.emit('zapped', o, c); } },
       oil: () => { for (const d of [5, 12, 19]) { const p = T.at(c.s - d, c.loc.lat + (d === 12 ? 2 : -1)); this.hazard({ k: 'oil', own: c.id, x: p.x, y: p.y, z: p.z, r: 2.6, life: 14 }); } },
-      warp: () => { this.emit('warp', c); if (c.local) { const v = max(30, speed(c)); this.put(c, T.at(c.s + 32, cl(c.loc.lat, -5, 5)), T.at(c.s + 32).h, v); c.prog += 32; } c.ghost = max(c.ghost, 1.2); },
+      warp: () => { this.emit('warp', c); if (c.local) { const g = T.gap, far = g && c.s + 32 > g.s - 30 && c.s < g.end ? g.end + 6 - c.s : 32, v = max(30, speed(c)); this.put(c, T.at(c.s + far, cl(c.loc.lat, -5, 5)), T.at(c.s + far).h, v); c.prog += far; } c.ghost = max(c.ghost, 1.2); },
     };
     S[e.k](); if (e.sig && e.k === c.st.ab) for (const [k, v] of Object.entries(c.st.tw)) if (k === 'tank') c.tank = min(1, c.tank + v); else if (k === 'hp') { if (c.local) c.hp = min(100, c.hp + v); } else c[k] = max(c[k], v);
     this.emit('skill', c, { k: e.k, sig: !!e.sig });
@@ -207,7 +207,7 @@ export class Race {
     if (was > .5 && !c.air) { this.emit('land', c, { t: was }); } c.air0 = c.air;
     if (!this.live || c.out) return;
     const up = 1 - 2 * (c.q.x ** 2 + c.q.z ** 2); c.flip = up < .35 && c.air < 9 ? c.flip + H : 0; if (c.bot || c.finish) c.stuck = speed(c) < 3 ? c.stuck + H : 0;
-    if (c.flip > 1.3 || c.stuck > 2.4 || abs(c.loc.lat) > T.wall + .4 || c.y < c.loc.y - 4 || c.y > c.loc.y + 40) this.reset(c);
+    if (c.flip > 1.3 || c.stuck > 2.4 || abs(c.loc.lat) > T.wall + .4 || c.y < c.loc.y - 4 || T.gap && c.s > T.gap.s && c.s < T.gap.end && c.y < c.loc.cy - 1.3 || c.y > c.loc.y + 40) this.reset(c);
     if (!c.finish && c.prog >= this.laps * T.L) { c.finish = this.t; this.emit('finish', c); this.send({ k: 'fin', id: c.id, t: this.t }); }
     let dft = false; const v = speed(c); if (v > 25) for (const o of this.cars) if (o !== c) { const g = o.prog - c.prog; if (g > 4 && g < 26 && abs(o.loc.lat - c.loc.lat) < 2.2) dft = true; } c.draft = cl(c.draft + (dft ? H : -H * 2), 0, 1); if (dft) c.tank = min(1, c.tank + H * .07);
   }

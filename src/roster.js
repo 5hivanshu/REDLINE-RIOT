@@ -2,15 +2,15 @@
 export const CATS = ['Signature', 'Supercars', 'Track & rally', 'Street', 'Brainrot'];
 
 export const SKILLS = {
-  surge: { n: 'Nitro Surge', d: 'Huge burst of speed', i: '»', c: '#ff7a1a' }, missile: { n: 'Homing Missile', d: 'Hunts the car ahead', i: '➤', c: '#ff3b30' },
-  shield: { n: 'Shield', d: 'Blocks hits for 8 s', i: '⬡', c: '#3fa9ff' }, shock: { n: 'Shockwave', d: 'Throws nearby cars away', i: '◎', c: '#ffd23f' },
-  oil: { n: 'Oil Slick', d: 'Three slippery puddles behind you', i: '●', c: '#9a86c9' }, grapple: { n: 'Grapple', d: 'Yank yourself to the car ahead', i: '⚓', c: '#5fe08a' },
-  ghost: { n: 'Ghost', d: 'Drive through everyone for 5 s', i: '◌', c: '#cfe6ff' }, repair: { n: 'Repair', d: 'Fixes all damage', i: '✚', c: '#4ade80' },
-  leap: { n: 'Leap', d: 'Jump over trouble', i: '⤒', c: '#ffb86b' }, emp: { n: 'EMP', d: 'Cuts the engines of everyone ahead', i: 'ϟ', c: '#38d6ff' },
+  surge: { n: 'Nitro Surge', d: 'Huge burst of speed', c: '#ff7a1a' }, missile: { n: 'Homing Missile', d: 'Hunts the car ahead', c: '#ff3b30' },
+  shield: { n: 'Shield', d: 'Blocks hits for 8 s', c: '#3fa9ff' }, shock: { n: 'Shockwave', d: 'Throws nearby cars away', c: '#ffd23f' },
+  oil: { n: 'Oil Slick', d: 'Three slippery puddles behind you', c: '#9a86c9' }, grapple: { n: 'Grapple', d: 'Yank yourself to the car ahead', c: '#5fe08a' },
+  ghost: { n: 'Ghost', d: 'Drive through everyone for 5 s', c: '#cfe6ff' }, repair: { n: 'Repair', d: 'Fixes all damage', c: '#4ade80' },
+  leap: { n: 'Leap', d: 'Jump over trouble', c: '#ffb86b' }, emp: { n: 'EMP', d: 'Cuts the engines of everyone ahead', c: '#38d6ff' },
   // Signature-only powers
-  warp: { n: 'Warp', d: 'Teleport down the road', i: '✦', c: '#b98cff' }, rail: { n: 'Rail Grip', d: 'Corners as if on rails', i: '═', c: '#e8ecf5' },
-  titan: { n: 'Titan', d: 'Triple weight. Nothing moves you', i: '■', c: '#ff5a2b' }, well: { n: 'Gravity Well', d: 'Drags nearby rivals backwards', i: '◉', c: '#8a5cff' },
-  blaze: { n: 'Blaze Trail', d: 'Leaves burning road behind you', i: '♨', c: '#ff4d1f' },
+  warp: { n: 'Warp', d: 'Teleport down the road', c: '#b98cff' }, rail: { n: 'Rail Grip', d: 'Corners as if on rails', c: '#e8ecf5' },
+  titan: { n: 'Titan', d: 'Triple weight. Nothing moves you', c: '#ff5a2b' }, well: { n: 'Gravity Well', d: 'Drags nearby rivals backwards', c: '#8a5cff' },
+  blaze: { n: 'Blaze Trail', d: 'Leaves burning road behind you', c: '#ff4d1f' },
 };
 export const PICKUPS = ['surge', 'missile', 'shield', 'shock', 'oil', 'grapple', 'ghost', 'repair', 'leap', 'emp'];
 

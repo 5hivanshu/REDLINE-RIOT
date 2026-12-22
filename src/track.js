@@ -17,14 +17,15 @@ export function makeTrack(def) {
   const K = smooth(H.map((_, i) => angDiff(H[w(i + 1)], H[w(i - 1)]) / (2 * DS)), 8); // curvature, + = left turn
   const BANK = smooth(K.map(k => Math.max(-.13, Math.min(.13, k * 7))), 16);             // tan(bank), + raises the right side
   const ramps = def.ramps.map(r => ({ ...r, s: r.u * L }));
-  const rampY = s => { for (const r of ramps) { const d = s - r.s; if (d >= 0 && d < r.len) { const t = d / r.len; return t * t * (1.6 - .6 * t) * r.h; } } return 0; };
+  const gap = ramps.filter(r => r.gap).map(r => ({ s: r.s + r.len, len: r.gap, end: r.s + r.len + r.gap }))[0] || null; // the hole in the road, if this arena has one
+  const rampY = s => { if (gap && s >= gap.s && s < gap.end) return -15; return bump(s); }, bump = s => { for (const r of ramps) { const d = s - r.s; if (d >= 0 && d < r.len) { const t = d / r.len; return t * t * (1.6 - .6 * t) * r.h; } } return 0; };
   const sample = (j, f) => {
     const k = (j + 1) % N; let tx = lerp(TX[j], TX[k], f), tz = lerp(TZ[j], TZ[k], f); const l = Math.hypot(tx, tz); tx /= l; tz /= l;
     return { i: j, s: (j + f) * DS, cx: lerp(X[j], X[k], f), cy: lerp(Y[j], Y[k], f), cz: lerp(Z[j], Z[k], f), tx, tz, h: Math.atan2(tx, tz), slope: lerp(SL[j], SL[k], f), bank: lerp(BANK[j], BANK[k], f), k: lerp(K[j], K[k], f), lat: 0, y: 0 };
   };
-  const finish = (o, lat) => { o.lat = lat; const r = rampY(o.s); o.y = o.cy + lat * o.bank + r; if (r) o.slope += (rampY(o.s + .4) || r) / .4 - r / .4; return o; };
+  const finish = (o, lat) => { o.lat = lat; const r = rampY(o.s); o.y = o.cy + lat * o.bank + r; if (r > 0) o.slope += (rampY(o.s + .4) || r) / .4 - r / .4; return o; };
   const T = {
-    def, half: def.half, wall: def.wall, L, DS, X, Y, Z, TX, TZ, SL, K, BANK, ramps, wrap: d => d > L / 2 ? d - L : d < -L / 2 ? d + L : d,
+    def, half: def.half, wall: def.wall, L, DS, X, Y, Z, TX, TZ, SL, K, BANK, ramps, gap, wrap: d => d > L / 2 ? d - L : d < -L / 2 ? d + L : d,
     /** Road frame at distance s along the lap and lateral offset lat. */
     at(s, lat = 0) { s = ((s % L) + L) % L; const q = s / DS, j = Math.min(N - 1, Math.floor(q)), o = finish(sample(j, q - j), lat); o.x = o.cx - o.tz * lat; o.z = o.cz + o.tx * lat; return o; },
     /** Nearest road frame to a world point. hint = last sample index, or -1 to search the whole lap. */
@@ -34,11 +35,13 @@ export function makeTrack(def) {
       let f = ((x - X[b]) * TX[b] + (z - Z[b]) * TZ[b]) / DS; if (f < 0) { b = w(b - 1); f += 1; }
       const o = sample(b, Math.max(0, Math.min(1, f))); return finish(o, -(x - o.cx) * o.tz + (z - o.cz) * o.tx);
     },
+    /** Is this sample index over the hole? */
+    hole: i => !!gap && w(i) * DS >= gap.s && w(i) * DS < gap.end,
     inTunnel: i => def.tunnel.some(([a, b]) => w(i) >= a * N && w(i) <= b * N),
     /** Triangle strip along the lap through [lateral, height] profile points, for physics colliders. */
     strip(prof, step = 1) {
       const v = [], f = [], c = N / step, n = prof.length;
-      for (let i = 0; i < c; i++) { const j = i * step; for (const [lat, dy] of prof) v.push(X[j] - TZ[j] * lat, Y[j] + lat * BANK[j] + dy, Z[j] + TX[j] * lat); }
+      for (let i = 0; i < c; i++) { const j = i * step; for (const [lat, dy] of prof) v.push(X[j] - TZ[j] * lat, Y[j] + lat * BANK[j] + dy - (dy < 50 && T.hole(j) ? 15 : 0), Z[j] + TX[j] * lat); }
       for (let i = 0; i < c; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = (i + 1) % c * n + k; f.push(a, a + 1, b, a + 1, b + 1, b); }
       return [new Float32Array(v), new Uint32Array(f)];
     },

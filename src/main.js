@@ -1,6 +1,6 @@
 import { coarse, lite } from './tier.js';
 import { createDrama, calm } from './drama.js';
-import { makeTuner } from './fit.js';
+import { brighten, makeTuner } from './fit.js'; import { icon } from './icons.js';
 import { wheelArt } from './wheels.js';
 import * as THREE from 'three';
 import '@fontsource/barlow-condensed/latin-500.css';
@@ -48,7 +48,7 @@ addEventListener('resize', () => refit = true); resize(); const suit = () => { p
 
 /* ---------- state ---------- */
 let state = 'menu', busy = true, race = null, mine = null, views = new Map(), trails = new Map(), tags = new Map(), pre = 0, clock = 0, lastPos = 0, shownN = 0, sendT = 0, rush = 0, shake = 0, orbit = .35, orbitV = 0, dragging = false, resultsAt = 0, zoom = 0, waiting = false;
-let show = null, man = null, lobbyViews = [], dirty = true, camYaw = 0, fov = 60; const camP = V(), camL = V(), DUST = { coast: '#a89c7c', canyon: '#c98a5c', frost: '#eef3fa', harbor: '#8a8c90' };
+let show = null, man = null, lobbyViews = [], dirty = true, camYaw = 0, fov = 60; const camP = V(), camL = V(), DUST = { coast: '#a89c7c', canyon: '#c98a5c', frost: '#eef3fa', harbor: '#8a8c90', bay: '#98948c' };
 
 /** Load a car and build its shaders out of sight, so it appears finished and in one step. */
 async function warm(v) {
@@ -112,16 +112,16 @@ async function start(roster, a) {
   busy = true; veil(true, net.role ? 'Waiting for everyone to load' : 'Rolling onto the grid'); clearRace(); show?.dispose(); man?.dispose(); show = man = null; lobbyViews.forEach(drop); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
   const guest = net.role === 'guest', me = net.role ? net.me : 0, list = roster.map(p => ({ ...p, cfg: sanitize(p.cfg) })), T = world.track;
   try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); } catch { if (gone()) return; busy = false; veil(false); quit(); msg('A car failed to load. Check your internet and try again.'); return; } if (gone()) return;
-  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
+  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (brighten(fit)) { suit(); refit = true; } frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
   for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
   await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
   try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); if (gone()) return;
   if (net.role) net.ready(); else go();
 }
 function go() {
-  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
+  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
 }
-function toMenu() { film.reset(); pace = 1; start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
+function toMenu() { world.bay?.reset(); film.reset(); pace = 1; start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
 function quit() { if (net.role) net.leave(); toMenu(); msg(''); }
 
 const flow = createFlow(), nf = n => Math.round(n).toLocaleString('en-US'); let won = 0, wonT = 0;
@@ -133,6 +133,7 @@ function drawFlow(dt) {
 const ORD = ['st', 'nd', 'rd', 'th', 'th', 'th'];
 function pop(t, k = '') { const p = el('div', { className: k, textContent: t }); $('#pops').append(p); setTimeout(() => p.remove(), 1700); while ($('#pops').children.length > 3) $('#pops').firstChild.remove(); return p; }
 /** Slow motion only when nobody else is waiting for you. */
+let jumped = 0, front = 0; const quakeHook = { sfx: (k, v) => au.sfx(k, v), say: (t, k) => pop(t, k), kick: v => { shake = Math.max(shake, v); }, boom: (x, y, z) => { const d = Math.hypot(x - cam.position.x, z - cam.position.z); au.sfx('boom', cl(1.1 - d / 330, .15, 1)); } };
 const slowmo = (k, t) => { if (!net.role && state === 'race') { film.slow(k, t); if (!calm) au.sfx('slow'); } };
 function big(t, ms = 900) { const b = $('#big'); b.textContent = t; b.className = ''; void b.offsetWidth; b.className = 'on'; b.style.animationDuration = ms + 'ms'; }
 function horn(c) { if (mine && Math.hypot(c.x - mine.x, c.z - mine.z) < 60) au.horn(c.cfg.body); }
@@ -156,13 +157,13 @@ function onEmit(k, c, d) {
 function tag(name, bot) { const c = document.createElement('canvas'); c.width = 512; c.height = 80; const x = c.getContext('2d'); x.font = '600 50px "Barlow Condensed"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000'; x.shadowBlur = 9; x.fillStyle = bot ? '#f0eee8' : '#ffcf5a'; for (let i = 0; i < 2; i++) x.fillText(name, 256, 42, 480); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, transparent: true, depthWrite: false, fog: false, color: new THREE.Color('#fff').multiplyScalar(world.night ? 1 : 1.6) })); s.renderOrder = 7; return s; }
 
 /* ---------- garage UI ---------- */
-const SHEET = { cars: [6, 6], finish: [5, 5], parts: [5, 5], arenas: [4, 1], drivers: [4, 2] }; // baked preview sheets: columns, rows
+const SHEET = { cars: [6, 6], finish: [5, 5], parts: [5, 5], arenas: [5, 1], drivers: [4, 2] }; // baked preview sheets: columns, rows
 const pic = (e, sheet, i) => { const [c, r] = SHEET[sheet]; Object.assign(e.style, { backgroundImage: `url(${base}thumbs/${sheet}.webp)`, backgroundSize: `${c * 100}% ${r * 100}%`, backgroundPosition: `${c > 1 ? i % c / (c - 1) * 100 : 0}% ${r > 1 ? Math.floor(i / c) / (r - 1) * 100 : 0}%` }); return e; };
 function drawArenas() { $('#arenas').replaceChildren(...ARENAS.map((a, i) => { const b = pic(el('button', { title: `${LEVELS[a.level]}: ${a.line}`, disabled: net.role === 'guest', onclick: () => { au.unlock(); au.sfx('click'); if (net.role) net.setArena(a.id); setArena(a.id); } }, el('span', { textContent: a.name }), el('i', { className: 'l' + a.level, textContent: LEVELS[a.level] })), 'arenas', i); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', a.id === arena); return b; })); $('#risk').textContent = ARENAS.find(a => a.id === arena).line; }
 const face = c => pic(el('i', { className: 'face' }), 'drivers', c.driver);
 const TABS = ['Cars', 'Driver', 'Paint', 'Parts', 'Shape'], SW = ['#b3121d', '#ff5a1a', '#e9b400', '#7aa82a', '#0f8a6a', '#0f5fae', '#5b2fc4', '#d9486e', '#f1efe8', '#6d7680', '#14161a']; let tab = 0;
 function change(o) { cfg = sanitize({ ...cfg, ...o }); store.set('car3', cfg); dirty = true; drawCard(); if (net.role) { clearTimeout(change.t); change.t = setTimeout(() => net.setCfg(cfg), 250); } }
-function drawCard() { const c = CARS[cfg.body], s = SKILLS[c.ab]; $('#card').replaceChildren(el('h2', { innerHTML: `<svg viewBox="0 0 200 200" role="img" aria-label="Its steering wheel">${wheelArt(cfg.body)}</svg>` }, c.name), el('p', { textContent: `${c.line}. ${VOICES[cfg.body].note}.` }), el('dl', {}, ...[['Top speed', c.sp], ['Acceleration', c.ac], ['Grip', c.gr], ['Toughness', c.ma]].map(([n, v]) => { const i = el('i'); i.style.width = v + '%'; return el('div', {}, el('dt', { textContent: n }), el('dd', { ariaLabel: `${v} of 100` }, i)); })), el('p', {}, el('b', { textContent: c.abn }), `: ${abilityText(c).charAt(0).toLowerCase() + abilityText(c).slice(1)}`)); }
+function drawCard() { const c = CARS[cfg.body], s = SKILLS[c.ab]; $('#card').replaceChildren(el('h2', { innerHTML: `<svg viewBox="0 0 200 200" role="img" aria-label="Its steering wheel">${wheelArt(cfg.body)}</svg>` }, c.name), el('p', { textContent: `${c.line}. ${VOICES[cfg.body].note}.` }), el('dl', {}, ...[['Top speed', c.sp], ['Acceleration', c.ac], ['Grip', c.gr], ['Toughness', c.ma]].map(([n, v]) => { const i = el('i'); i.style.width = v + '%'; return el('div', {}, el('dt', { textContent: n }), el('dd', { ariaLabel: `${v} of 100` }, i)); })), el('p', { className: 'abl' }, el('i', { innerHTML: icon(c.ab), style: `color:${s.c}` }), el('b', { textContent: c.abn }), `: ${abilityText(c).charAt(0).toLowerCase() + abilityText(c).slice(1)}`)); }
 function drawGarage() {
   $('#tabs').replaceChildren(...TABS.map((t, i) => { const b = el('button', { textContent: t, onclick: () => { tab = i; drawGarage(); $('#panel').scrollTop = 0; $('#tabs').children[i].focus(); } }); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === tab); return b; }));
   const tile = (name, on, act, sheet, i) => { const b = el('button', { onclick: () => { au.unlock(); au.sfx('click'); act(); const y = $('#panel').scrollTop, n = [...$('#panel').querySelectorAll('.grid button')].indexOf(b); drawGarage(); $('#panel').scrollTop = y; $('#panel').querySelectorAll('.grid button')[n]?.focus({ preventScroll: true }); } }, ...(sheet ? [pic(el('i'), sheet, i)] : []), el('span', { textContent: name })); b.setAttribute('aria-pressed', on); return b; };
@@ -216,28 +217,30 @@ click('#again', () => { if (!net.role) solo(); else if (net.role === 'host') { n
 click('#copy', async () => { try { await navigator.clipboard.writeText(invite()); $('#copy').textContent = 'Copied'; setTimeout(() => $('#copy').textContent = 'Copy invite link', 1500); } catch { msg(invite()); } });
 $('#joinf').addEventListener('submit', e => { e.preventDefault(); sideways(); au.unlock(); const c = $('#code').value.trim().toUpperCase(); if (c.length !== 5) return msg('Room codes have 5 characters.'); msg(''); net.join(c, cfg); drawLobby([]); });
 $('#name').value = cfg.name; $('#name').addEventListener('input', e => change({ name: e.target.value }));
-click('#snd', () => { const v = au.toggle(); $('#snd').textContent = v ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', v); });
-$('#gfx').textContent = `Graphics: ${['low', 'medium', 'high'][quality]}`; click('#gfx', () => { if (net.role || race) return msg('Leave the room to change graphics.'); store.set('gfx', (quality + 1) % 3); location.reload(); });
+$('#menu').addEventListener('scroll', e => $('#opts').style.translate = `0 ${-e.target.scrollTop}px`, { passive: true }); // phones: the menu scrolls, and these go with it
+click('#snd', () => { const v = au.toggle(); $('#snd').innerHTML = icon(v ? 'on' : 'off') + (v ? 'Sound on' : 'Sound off'); $('#snd').setAttribute('aria-pressed', v); });
+$('#snd').innerHTML = icon('on') + 'Sound on'; $('#crb').innerHTML = icon('info') + 'Credits'; $('#host').innerHTML = icon('friends') + 'Host a race for friends'; $('#slam i').innerHTML = icon('slam'); $('#gfx').innerHTML = icon('gfx') + `Graphics: ${['low', 'medium', 'high'][quality]}`; click('#gfx', () => { if (net.role || race) return msg('Leave the room to change graphics.'); store.set('gfx', (quality + 1) % 3); location.reload(); });
 $('#credits div').replaceChildren(...CREDITS.map(([t, u]) => el('p', {}, t + ' ', ...(u ? [el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Source' })] : [])))); click('#crb', () => $('#credits').showModal());
 
 /* ---------- HUD ---------- */
 const mctx = $('#map').getContext('2d'), mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = 360; let mp;
 function drawMap() {
   const { X, Z } = world.track, b = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)], k = 310 / Math.max(b[1] - b[0], b[3] - b[2]); mp = (x, z) => [180 - (x - (b[0] + b[1]) / 2) * k, 180 - (z - (b[2] + b[3]) / 2) * k];
-  const x = mapBg.getContext('2d'); x.clearRect(0, 0, 360, 360); x.lineJoin = 'round'; for (const [w, c] of [[16, 'rgba(15,16,18,.7)'], [8, '#f0eee8']]) { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); for (let i = 0; i < N; i += 4) x.lineTo(...mp(X[i], Z[i])); x.closePath(); x.stroke(); } x.fillStyle = '#e0161c'; const s = mp(X[0], Z[0]); x.fillRect(s[0] - 11, s[1] - 3, 22, 6);
+  const x = mapBg.getContext('2d'); x.clearRect(0, 0, 360, 360); x.lineJoin = 'round'; for (const [w, c] of [[20, 'rgba(10,11,14,.75)'], [9, '#f3f1ea']]) { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); for (let i = 0; i < N; i += 4) x.lineTo(...mp(X[i], Z[i])); x.closePath(); x.stroke(); } x.fillStyle = '#e0161c'; const s = mp(X[0], Z[0]); x.fillRect(s[0] - 11, s[1] - 3, 22, 6);
 }
+const txt = (e, v) => { v = String(v); if (e.textContent !== v) e.textContent = v; }, rows = new Map(); let order = '';
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`; let hudT = 0, offered = null;
-function drawSkills() { const c = mine, s = SKILLS[c.item], g = SKILLS[c.st.ab], i = $('#item'); i.classList.toggle('on', !!s); i.style.setProperty('--c', s?.c || '#7a8088'); i.querySelector('i').textContent = s?.i || ''; i.classList.toggle('none', !s); i.querySelector('span').textContent = s?.n || 'Pick up an orb'; const q = $('#sig'); q.style.setProperty('--c', g.c); q.querySelector('i').textContent = g.i; q.querySelector('span').textContent = c.st.abn; }
+function drawSkills() { const c = mine, s = SKILLS[c.item], g = SKILLS[c.st.ab], i = $('#item'); i.classList.toggle('on', !!s); i.style.setProperty('--c', s?.c || '#7a8088'); i.querySelector('i').innerHTML = icon(s ? c.item : 'orb'); i.classList.toggle('none', !s); i.querySelector('span').textContent = s?.n || 'Pick up an orb'; const q = $('#sig'); q.style.setProperty('--c', g.c); q.querySelector('i').innerHTML = icon(c.st.ab); q.querySelector('span').textContent = c.st.abn; }
 function hud(dt) {
   const rank = race.rank(), p = rank.indexOf(mine), v = speed(mine) * 3.6;
   if (race.live && !mine.finish) { if (lastPos && race.t > 3 && p + 1 < lastPos) pop(`Passed ${rank[p + 1].cfg.name}`, 'good'); else if (lastPos && race.t > 3 && p + 1 > lastPos) pop(`${rank[p - 1].cfg.name} got past`, 'bad'); lastPos = p + 1; }
-  $('#kmh').textContent = Math.round(v); const g = mine.eng.gear || 0, r = mine.eng.rev || 0, rp = $('#rpm'); $('#gear').textContent = mine.vx * mine.loc.tx + mine.vz * mine.loc.tz < -2 && keys.has('brake') ? 'R' : g + 1; rp.style.strokeDasharray = `${cl(r * 95, 0, 100)} 200`; rp.classList.toggle('hi', r > .9 || mine.boosting);
-  $('.nit u').style.transform = `scaleX(${mine.tank})`; $('.nit').classList.toggle('full', mine.tank > .98); $('[data-k=nitro]').style.setProperty('--t', mine.tank); $('.hp u').style.transform = `scaleX(${Math.max(0, mine.hp) / 100})`; $('.hp').classList.toggle('low', mine.hp < 35); $('#sig u').style.transform = `scaleX(${1 - mine.cool / COOLDOWN[mine.st.ab]})`; $('#sig').classList.toggle('on', !mine.cool); const prey = !mine.slamCd && mine.tank >= .2 && race.live && !mine.out && race.prey(mine); $('#slam u').style.transform = `scaleX(${1 - mine.slamCd / 4})`; $('#slam').classList.toggle('on', !!prey); $('#slam span').textContent = prey ? `Slam ${prey.cfg.name}` : 'Slam';
-  if (mine.offer !== offered) { offered = mine.offer; const o = $('#offer'); o.hidden = !offered; if (offered) { o.replaceChildren(...offered.map((k, i) => { const s = SKILLS[k], b = el('button', {}, el('kbd', { textContent: i + 1 }), el('i', { textContent: s.i }), el('b', { textContent: s.n }), el('span', { textContent: s.d })); b.style.setProperty('--c', s.c); b.addEventListener('pointerdown', e => { e.preventDefault(); race?.pick(mine, i); }); return b; })); } }
+  txt($('#kmh'), Math.round(v)); const g = mine.eng.gear || 0, r = mine.eng.rev || 0, rp = $('#rpm'); txt($('#gear'), mine.vx * mine.loc.tx + mine.vz * mine.loc.tz < -2 && keys.has('brake') ? 'R' : g + 1); rp.style.strokeDasharray = `${cl(r * 95, 0, 100)} 200`; rp.classList.toggle('hi', r > .9 || mine.boosting);
+  $('.nit u').style.transform = `scaleX(${mine.tank})`; $('.nit').classList.toggle('full', mine.tank > .98); $('[data-k=nitro]').style.setProperty('--t', mine.tank); $('.hp u').style.transform = `scaleX(${Math.max(0, mine.hp) / 100})`; $('.hp').classList.toggle('low', mine.hp < 35); $('#sig u').style.transform = `scaleX(${1 - mine.cool / COOLDOWN[mine.st.ab]})`; $('#sig').classList.toggle('on', !mine.cool); const prey = !mine.slamCd && mine.tank >= .2 && race.live && !mine.out && race.prey(mine); $('#slam u').style.transform = `scaleX(${1 - mine.slamCd / 4})`; $('#slam').classList.toggle('on', !!prey); txt($('#slam span'), prey ? `Slam ${prey.cfg.name}` : 'Slam');
+  if (mine.offer !== offered) { offered = mine.offer; const o = $('#offer'); o.hidden = !offered; if (offered) { o.replaceChildren(...offered.map((k, i) => { const s = SKILLS[k], b = el('button', {}, el('kbd', { textContent: i + 1 }), el('i', { innerHTML: icon(k) }), el('b', { textContent: s.n }), el('span', { textContent: s.d })); b.style.setProperty('--c', s.c); b.addEventListener('pointerdown', e => { e.preventDefault(); race?.pick(mine, i); }); return b; })); } }
   $('#wrong').hidden = !(race.live && !mine.out && speed(mine) > 6 && mine.vx * mine.loc.tx + mine.vz * mine.loc.tz < -4); if (race.t > 14) $('#keys').classList.add('off');
   if ((hudT -= dt) > 0) return; hudT = .12; const L = world.track.L;
-  $('#pos b').textContent = p + 1; $('#pos i').textContent = `/${rank.length}`; $('#lap b').textContent = `Lap ${cl(Math.floor(mine.prog / L) + 1, 1, LAPS)} of ${LAPS}`; $('#lap span').textContent = fmt(mine.finish || race.t);
-  $('#board').replaceChildren(...rank.map(c => { const gap = c === rank[0] ? 'Leader' : c.finish && rank[0].finish ? `+${(c.finish - rank[0].finish).toFixed(1)}` : `+${(Math.max(0, rank[0].prog - c.prog) / Math.max(20, speed(c))).toFixed(1)}`, li = el('li', { className: (c === mine ? 'me' : '') + (c.out > 0 ? ' out' : '') }, face(c.cfg), el('span', { textContent: c.cfg.name }), el('em', { textContent: gap })); li.style.setProperty('--c', c.cfg.paint); return li; }));
+  txt($('#pos b'), p + 1); txt($('#pos i'), `/${rank.length}`); txt($('#lap b'), `Lap ${cl(Math.floor(mine.prog / L) + 1, 1, LAPS)} of ${LAPS}`); txt($('#lap span'), fmt(mine.finish || race.t));
+  if (!rows.has(mine)) rows.clear(); const now = rank.map(c => c.id).join(), list = rank.map(c => { const gap = c === rank[0] ? 'Leader' : c.finish && rank[0].finish ? `+${(c.finish - rank[0].finish).toFixed(1)}` : `+${(Math.max(0, rank[0].prog - c.prog) / Math.max(20, speed(c))).toFixed(1)}`, cls = (c === mine ? 'me' : '') + (c.out > 0 ? ' out' : ''); let li = rows.get(c); if (!li) { li = el('li', {}, face(c.cfg), el('span', { textContent: c.cfg.name }), el('em')); li.style.setProperty('--c', c.cfg.paint); rows.set(c, li); order = ''; } if (li.className !== cls) li.className = cls; txt(li.lastChild, gap); return li; }); if (now !== order) { order = now; $('#board').replaceChildren(...list); }
   mctx.clearRect(0, 0, 360, 360); mctx.drawImage(mapBg, 0, 0); for (const c of [...rank].reverse()) { mctx.beginPath(); mctx.arc(...mp(c.x, c.z), c === mine ? 13 : 9, 0, 7); mctx.fillStyle = c === mine ? '#e0161c' : '#8d949c'; mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = '#0f1012'; mctx.stroke(); }
 }
 function results() {
@@ -260,7 +263,7 @@ function chase(dt, snap) {
   const roof = T.inTunnel(at.i) ? at.y + 5.4 : 1e9, y = Math.min(roof, Math.max(p.y + high, at.y + 1)); camP.x = x; camP.z = z; camP.y = snap ? y : camP.y + (y - camP.y) * E(fly > .3 ? 5 : 12);
   const la = camYaw + bend * .3; camL.set(p.x + Math.sin(la) * 6 + F * foe, p.y + 1.02 + to('hill', c.loc.slope * 4.5, 5) - fly * .35, p.z + Math.cos(la) * 6 - R * foe);
   fov += ((cam.aspect < 1 ? 76 : 57) + (v / 75) ** 1.3 * 25 + (hot ? 12 : 0) + Math.abs(foe) * 4 + Math.abs(drift) * 3 - fov) * E(4); shake *= Math.exp(-6 * dt);
-  const s = calm ? 0 : shake * .42 + (c.off ? .02 : 0), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * E(4);
+  const s = calm ? 0 : shake * .42 + (world.bay?.shake || 0) * .045 + (c.off ? .02 : 0), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * E(4);
   let tilt = camR; cam.position.set(camP.x + j(23), camP.y + j(31), camP.z + j(27)); cam.fov = fov;
   if (pre > 0) { // countdown: sweep from the nose, low past the flank, to the driving position
     const q = ease(cl(1 - pre / 2.95, 0, 1)), a = c.h + Math.PI + (1 - q) * 2.55 * (c.slot % 2 ? 1 : -1), r = mix(4.6, back, q); at = T.locate(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, c.loc.i); cam.position.set(p.x + Math.sin(a) * r, p.y + mix(.75, high, q), p.z + Math.cos(a) * r); cam.fov = mix(44, fov, q); camL.lerp(look3.set(p.x, p.y + .62, p.z), (1 - q) ** .6); tilt = 0;
@@ -270,6 +273,13 @@ function chase(dt, snap) {
 /** Your own wreck, filmed from low by the roadside while the car is rebuilt. */
 function wreckCam() {
   const T = world.track, p = mine.vis, k = 2.6 - mine.out, a = mine.id * 2 + mine.loc.h + 2.5 + k * .34, r = 7.5 - k * .5, q = T.locate(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, mine.loc.i), s = T.at(q.s, cl(q.lat, 1.5 - T.wall, T.wall - 1.5)), n = f => calm ? 0 : Math.sin(clock * f) * shake * .12; cam.fov = 46; cam.position.set(s.x + n(41), s.y + 1.1 + k * .35 + n(57), s.z + n(49)); cam.lookAt(p.x, p.y + .9, p.z);
+}
+/** Over the broken bridge the picture cuts to the front of the car, with the city falling behind it, and back before the wheels touch. */
+function leapCam(dt) {
+  const T = world.track, g = T.gap; if (!g || calm || !race.live || mine.finish) return false; const c = mine, d = T.wrap(c.s - g.s), lap = Math.floor(Math.max(0, c.prog) / T.L);
+  if (!front) { if (d < 0 || d > 9 || c.air < .02 || jumped > lap || speed(c) < 26) return false; jumped = 99; front = 1; slowmo(.26, 2.1); }
+  const left = g.len + 5 - d; if (left < 0 || c.air < .02 || c.out) { front = 0; return false; }
+  const p = c.vis, v = speed(c), hx = c.vx / v, hz = c.vz / v, k = cl(d / g.len, 0, 1), off = mix(-1.5, -3.1, k), r = mix(6.6, 7.6, k); cam.fov = 58; cam.position.set(p.x + hx * r - hz * off, p.y + mix(.55, .95, k), p.z + hz * r + hx * off); cam.lookAt(p.x - hx * 9 - hz * .4, p.y + 1.75, p.z - hz * 9 + hx * .4); camV = v; return true;
 }
 function orbitCam(x, y, z, a, r, h, look = .7) { cam.position.set(x + Math.sin(a) * r, y + h, z + Math.cos(a) * r); cam.lookAt(x, y + look, z); }
 function cine(t) { // 0..6.2 s before the countdown: arena, a corner, the grid
@@ -289,17 +299,17 @@ function simulate(dt) {
 const look3 = new THREE.Vector3(); let archAt = null;
 /** Engines, tyres, wind and nitro for one frame. */
 function sound(dt, cinema) {
-  const i = mine.loc.i, T = world.track; au.engines(dt, { cars: race.cars, me: mine, cam: cam.position, dir: cam.getWorldDirection(look3), gas: input().gas && !cinema, free: pre > 0, live: race.live, vol: cinema || mine.finish ? .45 : 1, tunnel: T.inTunnel(i), city: world.id === 'harbor',
+  const i = mine.loc.i, T = world.track; au.engines(dt, { cars: race.cars, me: mine, cam: cam.position, dir: cam.getWorldDirection(look3), gas: input().gas && !cinema, free: pre > 0, live: race.live, vol: cinema || mine.finish ? .45 : 1, tunnel: T.inTunnel(i), city: world.id === 'harbor' || world.id === 'bay',
     bang(c, k) { c.bang = clock + .1 + k * .12; if (c === mine && k >= 1) { shake = Math.max(shake, .32); fov += 5; } if (k >= 1) fx.ring(c.x, c.y + .2, c.z, '#8fd0ff', 4, .3); const h = c.vis, b = 2.3; fx.sparks(h.x - Math.sin(c.h) * b, h.y + .4, h.z - Math.cos(c.h) * b, 3 + k * 9 | 0, '#ff9a3a', 5); } });
 }
 /** Everything visual for one frame of a race. */
 function draw(dt) {
   for (const s of world.arches) { const g = world.track.wrap(mine.s - s), a = world.track.at(s); if (archAt?.get(s) < 0 && g >= 0 && g < 10) { fx.confetti(a.x, a.y + 7, a.z, lite ? 40 : 110); if (!mine.finish) au.sfx('cheer'); } (archAt ??= new Map()).set(s, g); }
-  const cinema = pre > 3, wet = world.id === 'harbor'; for (const c of race.cars) {
+  const cinema = pre > 3, wet = world.id === 'harbor' || world.id === 'bay'; for (const c of race.cars) {
     const v = views.get(c.id); v.sync(c, dt, clock); if (c !== mine) v.root.visible = cinema || Math.hypot(c.vis.x - cam.position.x, c.vis.z - cam.position.z) > 3; // never block the camera
     trails.get(c.id).update(c, dt, clock); fx.skid(c); fx.car(c, dt, DUST[world.id], wet); const t = tags.get(c.id), p = c.vis; if (t) { t.position.set(p.x, p.y + 2.2 * (c.titan > 0 ? 1.35 : 1), p.z); const d = t.position.distanceTo(cam.position); t.visible = !cinema && d < 70 && d > 5; t.scale.set(3.4, .53, 1).multiplyScalar(cl(d / 18, .7, 3)); t.material.opacity = cl((70 - d) / 25, 0, 1); }
   }
-  fx.items(race, clock, dt); world.props(race.props); const p = mine.vis, fx_ = Math.sin(mine.h), fz = Math.cos(mine.h), dark = world.night || world.track.inTunnel(mine.loc.i); beam.position.set(p.x + fx_ * 1.9, p.y + .85, p.z + fz * 1.9); beam.target.position.set(p.x + fx_ * 20, p.y - .4 + mine.loc.slope * 18, p.z + fz * 20); beam.intensity = mix(beam.intensity, dark ? 95 : 0, Math.min(1, dt * 6)); views.get(mine.id).headOn(dark);
+  fx.items(race, clock, dt); world.props(race.props); world.bay?.tick(dt, race, mine, fx, quakeHook, cam.position); const p = mine.vis, fx_ = Math.sin(mine.h), fz = Math.cos(mine.h), dark = world.night || world.track.inTunnel(mine.loc.i); beam.position.set(p.x + fx_ * 1.9, p.y + .85, p.z + fz * 1.9); beam.target.position.set(p.x + fx_ * 20, p.y - .4 + mine.loc.slope * 18, p.z + fz * 20); beam.intensity = mix(beam.intensity, dark ? 95 : 0, Math.min(1, dt * 6)); views.get(mine.id).headOn(dark);
 }
 function frame(now) { requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (busy || coarse && upright.matches && !net.role) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
 function step(dt, raw) {
@@ -314,13 +324,14 @@ function step(dt, raw) {
     if (!race) return; pace = film.pace(raw < .2 ? raw : dt, pace); dt *= pace; simulate(dt); if (!race) return; draw(dt); const cinema = pre > 3; document.body.classList.toggle('cine', cinema || !!mine.finish || mine.out > 0); const hotNow = mine.boosting && !mine.out; if (hotNow && !wasHot && race.live) { film.ignite(mine); fov += 6; } wasHot = hotNow;
     if (cinema) cine(9.2 - pre); else if (mine.finish) { orbitCam(mine.vis.x, mine.vis.y, mine.vis.z, mine.h + 2.6 + (race.t - mine.finish) * .22, 7.6, 1.9); cam.fov = 50; if (Math.random() < dt * 1.6) fx.firework(mine.x + (Math.random() - .5) * 160, mine.y + 55 + Math.random() * 40, mine.z + 40 + Math.random() * 110); }
     else if (mine.out > 0) { wreckCam(); shake *= Math.exp(-4 * dt); wasOut = true; }
+    else if (leapCam(dt)) { wasOut = true; shake *= Math.exp(-4 * dt); }
     else { chase(dt, pre > 2.95 || wasOut); wasOut = false; rushT = mine.boosting ? 1 : cl((speed(mine) - 22) / 62, 0, 1) ** 1.3 * .7; }
     world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } drawFlow(dt); sound(dt, cinema);
   }
   if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = fit.reach === 1 || (odd = !odd) && fit.reach >= .7; } // a struggling phone gets them every other frame
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
   // Trade resolution for smoothness when the machine can't keep up.
-  // The look (effects) is settled while the start camera flies round and remembered; once racing, only the sharpness may drop, in small steps.
+  // The look (effects) is settled while the start camera flies round and remembered; once racing, sharpness drops in small steps, and effects go once if that is not enough.
   if (state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === (lite ? 30 : 40)) { const ms = acc / (frames - 6) * 1000; frames = acc = 0; if (tune(ms, pre > 0)) { suit(); refit = true; store.set('fit5', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
 }
 
