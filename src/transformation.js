@@ -118,10 +118,10 @@ const WHEN = { hoodL: [.1, .36], hoodR: [.13, .39], deck: [.14, .42], sideL: [.1
 const smooth = t => t * t * (3 - 2 * t), over = t => { const c = 1.9; return t <= 0 ? 0 : t >= 1 ? 1 : 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
 
 /** prof = the car's profile, shell = its panels or null, R = relief, colour = of its archetype. */
-export function createRig(body, prof, shell, R, wheels, id, { color, paint, accent, simple = false }) {
+export function createRig(body, prof, shell, R, wheels, id, { color, paint, accent, simple = false, shade = true }) {
   const B = measure(R, wheels), root = new THREE.Group(), hue = new THREE.Color(color), mech = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .72, roughness: .38 }), hot = new THREE.MeshBasicMaterial({ color: hue }), M = { mech, hot, paint, accent }, parts = []; root.visible = false; body.add(root);
   const sets = [['own', prof.own], ['wing', prof.wing], ['tail', prof.tail], ['nose', prof.nose], ['side', prof.side], ['top', prof.top]].filter(([g, k]) => k !== 'none' && !(simple && g === 'nose' && k === 'fangs')); // far away on weak machines the small blades are left out, the outline stays
-  for (const [g, k] of sets) for (const q of (g === 'own' ? OWN : SET[g])[k](B)) { const o = new THREE.Group(), geos = bake(`${id}/${g}/${k}/${q.id ?? 0}`, q.make); for (const [m, geo] of geos) { const x = new THREE.Mesh(geo, M[m]); x.castShadow = !simple && !lite; x.receiveShadow = m !== HOT; o.add(x); } o.rotation.order = q.o || 'XYZ'; o.visible = false; root.add(o); parts.push({ ...q, order: q.o, o, r: q.r || [0, 0, 0], r0: q.r0 || q.r || [0, 0, 0], turn: 0 }); }
+  for (const [g, k] of sets) for (const q of (g === 'own' ? OWN : SET[g])[k](B)) { const o = new THREE.Group(), geos = bake(`${id}/${g}/${k}/${q.id ?? 0}`, q.make); for (const [m, geo] of geos) { const x = new THREE.Mesh(geo, M[m]); x.castShadow = shade && !lite; /* a rival's small parts cost a draw each per shadow map and their shadow is lost in the car's own */ x.receiveShadow = m !== HOT; o.add(x); } o.rotation.order = q.o || 'XYZ'; o.visible = false; root.add(o); parts.push({ ...q, order: q.o, o, r: q.r || [0, 0, 0], r0: q.r0 || q.r || [0, 0, 0], turn: 0 }); }
   const lids = shell ? Object.entries((LIDS[prof.lid] || LIDS.clam)(shell.panels, B)).filter(([k]) => shell.panels[k]) : [], bays = lids.length ? bay(shell.panels, M, !wheels) : null; if (bays) body.add(bays);
   let k = 0, was = 0;
   return {

@@ -29,7 +29,7 @@ export async function cost(map, { riot = 0, n = 50, gfx = 'medium' } = {}) {
   try {
     g.solo(); await until(() => g.state === 'race'); g.busy(true); await w(50); g.mine.bot = true; g.pre = .01; g.post.eco = 1; g.sim(1 / 60, 400); g.step(1 / 60, 5); if (riot) for (const c of g.race.cars) { c.riot = 0; c.riotCd = 0; c.guard = 0; g.race.riot.gain(c, 100); g.race.riot.activate(c); } g.step(1 / 60, riot ? 80 : 20);
     if (riot === 'boom') for (const c of g.race.cars.filter(c => c !== g.mine).slice(0, 3)) g.race.strike(c, 0, 3, 0, 200, g.mine.id, 'ram'); const gl = g.renderer.getContext(), px = new Uint8Array(4), d = [], cpu = []; let calls = 0;
-    for (let i = 0; i < n; i++) { const t = performance.now(); g.step(1 / 60, 1); cpu.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); d.push(performance.now() - t); calls = Math.max(calls, ctx().render.calls); if (i % 10 === 9) await w(0); } const m = a => r1(pct([...a].sort((x, y) => x - y), .5));
-    return { map, riot, ms: m(d), p95: r1(pct([...d].sort((x, y) => x - y), .95)), cpu: m(cpu), size: `${g.renderer.domElement.width}x${g.renderer.domElement.height}` };
-  } finally { Math.random = own; g.busy(false); g.quit(); await until(ready); }
+    for (let i = 0; i < n; i++) { ctx().autoReset = false; ctx().reset(); const t = performance.now(); g.step(1 / 60, 1); cpu.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); d.push(performance.now() - t); calls = Math.max(calls, ctx().render.calls); if (i % 10 === 9) await w(0); } const m = a => r1(pct([...a].sort((x, y) => x - y), .5));
+    return { map, riot, best: r1(pct([...d].sort((x, y) => x - y), .2)), ms: m(d), cpuBest: r1(pct([...cpu].sort((x, y) => x - y), .2)), calls, p95: r1(pct([...d].sort((x, y) => x - y), .95)), cpu: m(cpu), size: `${g.renderer.domElement.width}x${g.renderer.domElement.height}` };
+  } finally { ctx().autoReset = true; Math.random = own; g.busy(false); g.quit(); await until(ready); }
 }
