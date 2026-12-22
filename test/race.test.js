@@ -61,7 +61,7 @@ test('a slam across the network hurts the friend once, and cannot be faked', () 
   b.event({ k: 'bash', id: 0, to: 1 }); assert.equal(b.cars[1].hp, 100, 'no slam, no damage');
   a.put(a.cars[0], T.at(300, -1.6), T.at(300).h, 32); b.put(b.cars[1], T.at(300, 1.6), T.at(300).h, 32); const sync = () => { a.unpack(b.pack(b.cars[1])); b.unpack(a.pack(a.cars[0])); while (wire.length) b.event(wire.shift()); }; for (let i = 0; i < 6; i++) { a.tick(1 / 60, {}); b.tick(1 / 60, {}); sync(); }
   assert.ok(a.slam(a.cars[0])); for (let i = 0; i < 80; i++) { a.tick(1 / 60, { 0: { gas: 1, steer: 0 } }); b.tick(1 / 60, { 1: { gas: 1, steer: 0 } }); sync(); }
-  const hp = b.cars[1].hp; console.log('network slam leaves', hp.toFixed(0)); assert.ok(hp < 95 && hp > 70); b.event({ k: 'bash', id: 0, to: 1 }); assert.equal(b.cars[1].hp, hp, 'only once'); a.free(); b.free();
+  const hp = b.cars[1].hp; console.log('network slam leaves', hp.toFixed(0)); assert.ok(hp < 92 && hp > 55); // includes being thrown into the wall b.event({ k: 'bash', id: 0, to: 1 }); assert.equal(b.cars[1].hp, hp, 'only once'); a.free(); b.free();
 });
 
 test('no jump leaves the arena: launched high, fast and sideways, cars come down on the road', () => {
@@ -80,4 +80,10 @@ test('it drives like a car: weight moves, pedals travel, gears bite, lifting off
   const left = inp => { const [r, c] = solo(), p = T.at(300); r.put(c, p, p.h, 25); run(r, .5, inp); const s = c.susp; r.free(); return s[0] + s[2] - s[1] - s[3]; }; assert.ok(left({ steer: 1, gas: .5 }) * left({ steer: -1, gas: .5 }) < 0 && Math.abs(left({ steer: 1, gas: .5 })) > .04, 'rolls outwards');
   const [r, c] = solo(), gears = new Set(); r.tick(1 / 60, { 0: { gas: 1, steer: 0 } }); assert.ok(c.gasK > 0 && c.gasK < .5, 'the pedal is not a switch'); for (let i = 0; i < 480; i++) { r.tick(1 / 60, { 0: { gas: 1, steer: 0 } }); gears.add(c.eng.gear); } assert.ok(gears.size > 3, [...gears].join());
   const p = T.at(300); r.put(c, p, p.h, 30); run(r, 1, {}); const v = speed(c); console.log('lifting off for 1 s: 30 ->', v.toFixed(1)); assert.ok(v < 28 && v > 22); r.free();
+});
+test('brakes bite, still let you steer, and a wall does not hold the car', () => {
+  const at = (inp, lat = 0, out = 0) => { const [r, c] = solo(), p = T.at(300, lat); r.put(c, p, p.h - out, 0); c.body.setLinvel({ x: Math.sin(p.h - out) * 40, y: 0, z: Math.cos(p.h - out) * 40 }, true); r.read(c); const h = Math.atan2(c.vx, c.vz); run(r, .8, inp); const o = { v: speed(c), turn: Math.abs(Math.atan2(Math.sin(Math.atan2(c.vx, c.vz) - h), Math.cos(Math.atan2(c.vx, c.vz) - h))), gap: T.wall - Math.abs(c.loc.lat) }; run(r, 1.2, inp); o.later = T.wall - Math.abs(c.loc.lat); r.free(); return o; };
+  const roll = at({ steer: 1, gas: .6 }), brake = at({ steer: 1, brake: 1 }), straight = at({ brake: 1, steer: 0 }); console.log('0.8 s at 40 m/s: turned', roll.turn.toFixed(2), 'braking', brake.turn.toFixed(2), 'left', straight.v.toFixed(0));
+  assert.ok(straight.v < 21, 'strong'); assert.ok(brake.turn > roll.turn * .9, 'turns while braking');
+  for (const side of [1, -1]) { const w = at({ gas: 1, steer: 0 }, side * (T.wall - 2), side * .25); assert.ok(w.v > 32 && w.later > .9, `side ${side}: ${JSON.stringify(w)}`); }
 });

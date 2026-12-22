@@ -194,8 +194,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => MAP[e.code] && keys.delete(MAP[e.code])); addEventListener('blur', () => keys.clear());
 for (const b of document.querySelectorAll('#touch button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); au.unlock(); keys.add(k); b.classList.add('on'); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { keys.delete(k); b.classList.remove('on'); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
-// Steering wheel: it turns by as much as the thumb goes round it, up to TURN degrees each way, and springs back when let go.
-const TURN = 100, wheel = $('#wheel'); let turn = 0, grab = null;
+// Steering wheel: it turns by as much as the thumb goes round it, up to TURN degrees each way (a thumb can't comfortably go further), and springs back when let go.
+const TURN = 62, wheel = $('#wheel'); let turn = 0, grab = null;
 const setTurn = d => { turn = cl(d, -TURN, TURN); wheel.firstElementChild.style.transform = `rotate(${turn}deg)`; }, letGo = () => { grab = null; wheel.classList.remove('on'); setTurn(0); };
 const around = e => { const r = wheel.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return Math.hypot(x, y) < r.width * .1 ? null : Math.atan2(y, x) * 180 / Math.PI; };
 wheel.addEventListener('pointerdown', e => { e.preventDefault(); if (grab) return; au.unlock(); try { wheel.setPointerCapture(e.pointerId); } catch {} grab = { id: e.pointerId, a: around(e) }; wheel.classList.add('on'); });
