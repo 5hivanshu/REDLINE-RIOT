@@ -1,5 +1,5 @@
 // Turns the raw downloads into small, fast game assets in public/. Usage: node tools/build.mjs <raw-dir> [cars|tex|sky|props]
-import fs from 'node:fs'; import sharp from 'sharp'; import { Document } from '@gltf-transform/core'; import { meshopt, weld, simplify, textureCompress, dedup, join, flatten, prune } from '@gltf-transform/functions'; import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer'; import { io } from './lib.mjs';
+import fs from 'node:fs'; import sharp from 'sharp'; import { Document } from '@gltf-transform/core'; import { meshopt, dequantize, weld, simplify, textureCompress, dedup, join, flatten, prune } from '@gltf-transform/functions'; import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer'; import { io } from './lib.mjs';
 const [RAW, only] = process.argv.slice(2), want = k => !only || only === k; await MeshoptSimplifier.ready;
 for (const d of ['cars', 'tex', 'sky', 'props']) fs.mkdirSync('public/' + d, { recursive: true });
 
@@ -72,4 +72,7 @@ if (want('sky')) for (const f of fs.readdirSync(RAW + '/sky')) await sharp(`${RA
 if (want('props')) for (const [id, tris] of Object.entries({ boulder_01: 2600, namaqualand_cliff_02: 9000, old_tyre: 500, Barrel_01: 700, quiver_tree_02: 5000 })) {
   const d = await io.read(`${RAW}/props/${id}/${id}.gltf`), n = d.getRoot().listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((q, p) => q + (p.getIndices()?.getCount() || 0) / 3, 0), 0);
   await d.transform(dedup(), flatten(), join(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio: tris / n, error: id === 'boulder_01' ? 1 : .08 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [id.includes('cliff') ? 1024 : 512, id.includes('cliff') ? 1024 : 512] }), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await io.write(`public/props/${id}.glb`, d); console.log(id, n, (fs.statSync(`public/props/${id}.glb`).size / 1e3 | 0) + 'KB');
+}
+if (want('props')) for (const [id, ratio] of Object.entries({ boulder_01: .28, namaqualand_cliff_02: .2, quiver_tree_02: .3 })) { // lighter copies for phones
+  const d = await io.read(`public/props/${id}.glb`); await d.transform(dequantize(), weld(), simplify({ simplifier: MeshoptSimplifier, ratio, error: 1 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512] }), meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await io.write(`public/props/${id}.lod.glb`, d);
 }

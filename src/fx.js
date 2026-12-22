@@ -38,7 +38,7 @@ class Glow extends UnrealBloomPass {
   }
 }
 export function makePost(renderer, scene, camera, quality) {
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lite ? 0 : [2, 4, 4][quality] })), v3 = () => ({ value: V(1, 1, 1) });
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { ...(lite && renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType }) /* phones: half the memory traffic; nothing there reads alpha */, samples: lite ? 0 : [2, 4, 4][quality] })), v3 = () => ({ value: V(1, 1, 1) });
   const bloom = new Glow(new THREE.Vector2(256, 256), .17, .6, 1.2), occ = quality && !lite ? new Occlusion(camera, quality > 1 ? 12 : 8) : null;
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tGlow: { value: null }, uSun: v3(), uRush: { value: 0 }, uTint: { value: new THREE.Color(0, 0, 0) }, uWave: { value: new THREE.Vector4() }, uAsp: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix4() }, uSunD: v3(), uHaze: v3(), uGlow: v3(), uFog: v3(), uSh: v3(), uHi: v3(), uSat: { value: 1 }, uProj: { value: camera.projectionMatrix }, uT: { value: 0 }, uBox: { value: new THREE.Matrix4() }, uEco: { value: 0 }, uShaft: { value: 0 }, uDof: { value: new THREE.Vector2() } },
@@ -52,12 +52,17 @@ export function makePost(renderer, scene, camera, quality) {
       #endif
       void main(){ vec2 U=vUv; if(uWave.w!=0.){ vec2 q=(U-uWave.xy)*vec2(uAsp,1.); float wl=length(q),wk=(wl-uWave.z)/.09; U-=q/max(wl,1e-3)/vec2(uAsp,1.)*uWave.w*exp(-wk*wk); } // a blast bends the picture
         vec2 d=U-.5; float l=length(d*vec2(uAsp,1.)),j=r(U); vec4 px=texture2D(tDiffuse,U); vec3 c=px.rgb;
+        #if LITE
+        { vec2 o=.5/uRes; vec3 m=c/(1.+L(c)),A=T(U-o),B=T(U+vec2(o.x,-o.y)),C=T(U+vec2(-o.x,o.y)),E=T(U+o); float la=L(A),lb=L(B),lc=L(C),le=L(E),lm=L(m),lo=min(lm,min(min(la,lb),min(lc,le))),hi=max(lm,max(max(la,lb),max(lc,le))),ed=smoothstep(.05,.16,hi-lo);
+          vec3 s=clamp(m+(m*4.-A-B-C-E)*.3,min(m,min(min(A,B),min(C,E))),max(m,max(max(A,B),max(C,E)))); if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; s=mix(s,.5*(T(U-g/6.)+T(U+g/6.)),ed); } c=s/max(.02,1.-L(s)); }
+        #else
         { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,U+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,U-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,U+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,U-vec2(0.,e.y)).rgb; 
           // Smooth jagged edges (bright trim against dark road is what multisampling misses), sharpen everything else.
           vec2 o=.5/uRes; vec3 A=T(U-o),B=T(U+vec2(o.x,-o.y)),C=T(U+vec2(-o.x,o.y)),E=T(U+o); float la=L(A),lb=L(B),lc=L(C),le=L(E),lm=L(c/(1.+L(c))),lo=min(lm,min(min(la,lb),min(lc,le))),hi=max(lm,max(max(la,lb),max(lc,le))),ed=smoothstep(.05,.16,hi-lo);
           vec3 sh=clamp(c+(c*4.-a-b-s-t)*.24,min(c,min(min(a,b),min(s,t))),max(c,max(max(a,b),max(s,t))));
           if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; vec3 n=.5*(T(U-g/6.)+T(U+g/6.)),w=n*.5+.25*(T(U-g*.5)+T(U+g*.5)); float lw=L(w); if(lw<lo||lw>hi) w=n; w/=max(.02,1.-L(w)); sh=mix(sh,w,ed); }
           c=sh; }
+        #endif
         #if FULL
         vec3 p=P(U); float ao=1.;
         #if !LITE
@@ -76,7 +81,7 @@ export function makePost(renderer, scene, camera, quality) {
         #endif
         c+=texture2D(tGlow,U).rgb;
         if(uRush>.01){ float k=uRush*.11*smoothstep(.16,.8,l); vec3 a=vec3(0.); for(int i=0;i<RUSH;i++){ float t=(float(i)+j)/float(RUSH); vec2 su=U-d*k*t; vec3 s=texture2D(tDiffuse,su).rgb*mix(vec3(1.2,1.,.8),vec3(.8,1.,1.2),t);
-          #if FULL
+          #if FULL && !LITE
           s=mix(s,c,own(su));
           #endif
           a+=s; } float bl=smoothstep(.16,.4,l);
@@ -147,7 +152,7 @@ export function makeFx(scene) {
   const ring = (x, y, z, color, r = 8, d = .6, inward) => { const e = rings[rh++ % rings.length]; Object.assign(e, { t: d, d, r, inward }); e.m.position.set(x, y + .3, z); api.lay?.(e.m); e.m.material.uniforms.uC.value.set(color); e.m.visible = true; };
   // Pickup orbs, missiles, oil, grapple lines
   const D = new THREE.Object3D(), mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
-  const coreM = new THREE.MeshPhysicalMaterial({ color: '#0c0e12', metalness: .9, roughness: .12, clearcoat: 1, emissive: '#ff2f22', emissiveIntensity: .25 }), orb = mk(new THREE.OctahedronGeometry(.5, 0), coreM, 64), hoop = mk(new THREE.TorusGeometry(.86, .035, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb43a').multiplyScalar(3) }), 128), oil = mk(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#050407', roughness: .04, metalness: .3, iridescence: 1, iridescenceIOR: 1.7, transparent: true, opacity: .92, polygonOffset: true, polygonOffsetFactor: -3 }), 80);
+  const coreM = new THREE.MeshPhysicalMaterial({ color: '#0c0e12', metalness: .9, roughness: .12, clearcoat: 1, emissive: '#ff2f22', emissiveIntensity: .25 }), orb = mk(new THREE.OctahedronGeometry(.5, 0), coreM, 64), hoop = mk(new THREE.TorusGeometry(.86, .035, lite ? 4 : 8, lite ? 22 : 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb43a').multiplyScalar(3) }), 128), oil = mk(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#050407', roughness: .04, metalness: .3, iridescence: 1, iridescenceIOR: 1.7, transparent: true, opacity: .92, polygonOffset: true, polygonOffsetFactor: -3 }), 80);
   const rocketG = new THREE.CapsuleGeometry(.13, .8, 4, 12).rotateX(Math.PI / 2), rocket = mk(rocketG, new THREE.MeshStandardMaterial({ color: '#e9e8e2', metalness: .4, roughness: .3 }), 24);
   const parts = [new RoundedBoxGeometry(.6, .8, .26, 3, .06), new THREE.TorusGeometry(.12, .035, 6, 14).translate(-.08, .46, 0), new THREE.CylinderGeometry(.05, .07, .24, 10).rotateZ(-.6).translate(.27, .48, 0)].map(g => g.index ? g.toNonIndexed() : g), can = mk(mergeGeometries(parts), new THREE.MeshPhysicalMaterial({ color: '#c8140f', roughness: .35, clearcoat: .8, emissive: '#ff2010', emissiveIntensity: .35 }), 24), band = mk(new THREE.BoxGeometry(.61, .09, .275), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff2d0').multiplyScalar(1.4) }), 24);
   const lp = new Float32Array(36), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: new THREE.Color('#5fe08a').multiplyScalar(4) })); line.frustumCulled = false; scene.add(line);

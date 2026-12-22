@@ -5,3 +5,7 @@ const play = (speed, early = 8, late = 40) => { const fit = { eco: 0, k: 1 }, t 
 test('a device held at 30 fps keeps the full picture', () => assert.deepEqual(play(() => 33)[0], { eco: 0, k: 1 }));
 test('a fast device is left alone', () => assert.deepEqual(play(() => 16.7)[0], { eco: 0, k: 1 }));
 test('a slow device is made faster, and effects never switch during the race', () => { const cost = f => 6 + (28 - f.eco * 5) * f.k ** 2, [fit, seen] = play(cost); assert.ok(cost(fit) < 22, JSON.stringify(fit)); assert.equal(seen, 1); });
+const phone = (speed, early = 10, late = 40) => { const fit = { eco: 2, k: 1, reach: 1 }, t = makeTuner(fit, .55); for (let i = 0; i < early + late; i++) t(speed(fit), i < early); return fit; };
+test('a phone slowed by scenery gets less scenery, one slowed by pixels gets fewer pixels', () => {
+  const a = phone(f => 8 + 26 * f.reach), b = phone(f => 6 + 30 * f.k ** 2); assert.ok(a.reach === .5 && a.k === 1, JSON.stringify(a)); assert.ok(b.reach === 1 && 6 + 30 * b.k ** 2 < 22, JSON.stringify(b)); assert.deepEqual(phone(() => 33), { eco: 2, k: 1, reach: 1 });
+});

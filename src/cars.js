@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LIGHT, paint, time } from './paint.js';
 import { MEME0 } from './cfg.js';
+import { lite } from './tier.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const { sin, cos, PI, sign, abs, pow, min, max } = Math;
@@ -236,7 +237,7 @@ const TOP = [
 
 /* ---------- wheels: built round +x axle, radius .5 ---------- */
 function wheel(type, a) {
-  const k = new Kit(), R = (g) => g.rotateZ(PI / 2), ring = (r, t, m, x = 0) => k.add_(new THREE.TorusGeometry(r, t, 14, 40), m, x, 0, 0, 0, PI / 2);
+  const k = new Kit(), R = (g) => g.rotateZ(PI / 2), ring = (r, t, m, x = 0) => k.add_(new THREE.TorusGeometry(r, t, lite ? 8 : 14, lite ? 26 : 40), m, x, 0, 0, 0, PI / 2);
   if (type === 1) { const dough = std('#d9954e', .6), ice = std('#ff6fb0', .22); ring(.31, .19, dough); ring(.31, .165, ice, .06); for (let i = 0; i < 16; i++) { const q = i * 2.4, r = .22 + (i % 3) * .08; k.add_(new THREE.CapsuleGeometry(.018, .06, 3, 6), glowMat(['#fff04a', '#4affd4', '#ffffff', '#7a5aff'][i % 4], .9), .215, sin(q) * r, cos(q) * r, i, 0, 0); } }
   else if (type === 2) { k.add_(R(cyl(.48, .5, .16, 36)), std('#d99a4a', .8)); ring(.46, .07, std('#c07c34', .8)); k.add_(R(cyl(.42, .42, .19, 36)), std('#ffc64a', .45)); for (let i = 0; i < 6; i++) k.add_(R(cyl(.09, .09, .22, 18)), std('#c9281e', .4), 0, sin(i * 1.05 + .3) * (i % 2 ? .15 : .3), cos(i * 1.05 + .3) * (i % 2 ? .15 : .3)); }
   else if (type === 3) { k.shoe = true; const w = std('#f7f7fa', .45); k.add_(loft([[.52, -.34, .08, .06], [.4, -.31, .17, .11, 3], [.1, -.27, .19, .15, 3], [-.2, -.2, .17, .24, 3], [-.36, -.18, .13, .22, 3], [-.42, -.2, .04, .1]]), a); k.add_(loft([[.56, -.44, .08, .03, 3], [.4, -.44, .2, .06, 4], [-.3, -.44, .19, .06, 4], [-.46, -.43, .08, .04, 3]]), w); for (let i = 0; i < 4; i++) k.add_(box(.22, .025, .035, .01), w, 0, -.11 - i * .035, .06 + i * .075, .5); k.both(box(.02, .06, .3, .01), w, .175, -.24, -.02, .35); k.add_(cyl(.09, .1, .5, 14), std('#f0efe8', .8), 0, .12, -.22); }

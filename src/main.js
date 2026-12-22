@@ -40,11 +40,11 @@ const beam = new THREE.SpotLight('#fff1d8', 0, 75, .5, .65, 1.1); const rim = ne
 const lucky = 1 + Math.floor(Math.random() * (DRIVERS.length - 1)); // until you choose a driver, you get one at random
 let cfg = sanitize({ driver: lucky, ...store.get('car3', { ...stock(CARS.findIndex(c => c.name === 'Vento GT')), driver: lucky, name: pick(['Apex', 'Turbo', 'Slipstream', 'Rally Cat']) }) }), arena = ARENAS.some(a => a.id === store.get('arena2')) ? store.get('arena2') : ARENAS[0].id;
 // Sharpness is a pixel budget, not a share of the screen: a small phone screen gets its full detail for the same work as a laptop window.
-const budget = () => Math.min(devicePixelRatio, Math.max(lite ? .7 : [.85, 1, 1.6][quality], Math.sqrt((lite ? [.45e6, .8e6] : [.7e6, 1.25e6, 2.6e6])[quality] / (innerWidth * innerHeight))));
-const saved = [store.get('fit3', null)].find(f => f && f.q === quality && Date.now() - f.t < 864e5), low = lite ? .55 : .68, fit = { eco: lite ? 2 : saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, low, 1) : 1 };
+const budget = () => Math.min(devicePixelRatio, Math.max(lite ? .7 : [.85, 1, 1.6][quality], Math.sqrt((lite ? [.4e6, .6e6] : [.7e6, 1.25e6, 2.6e6])[quality] / (innerWidth * innerHeight))));
+const saved = [store.get('fit4', null)].find(f => f && f.q === quality && Date.now() - f.t < 864e5), low = lite ? .55 : .68, fit = { eco: lite ? 2 : saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, low, 1) : 1, ...(lite && { reach: saved ? cl(+saved.reach || 1, .5, 1) : 1 }) };
 let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight, tune = makeTuner(fit, low);
 function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-addEventListener('resize', () => refit = true); resize(); post.eco = fit.eco;
+addEventListener('resize', () => refit = true); resize(); const suit = () => { post.eco = fit.eco; if (lite) world.reach = fit.reach; }; suit();
 
 /* ---------- state ---------- */
 let state = 'menu', busy = true, race = null, mine = null, views = new Map(), trails = new Map(), tags = new Map(), pre = 0, clock = 0, lastPos = 0, shownN = 0, sendT = 0, rush = 0, shake = 0, orbit = .35, orbitV = 0, dragging = false, resultsAt = 0, zoom = 0, waiting = false;
@@ -119,7 +119,7 @@ async function start(roster, a) {
   if (net.role) net.ready(); else go();
 }
 function go() {
-  if (!race || state !== 'load') return; state = 'race'; busy = false; veil(false); pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
+  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
 }
 function toMenu() { film.reset(); pace = 1; start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
 function quit() { if (net.role) net.leave(); toMenu(); msg(''); }
@@ -317,11 +317,11 @@ function step(dt, raw) {
     else { chase(dt, pre > 2.95 || wasOut); wasOut = false; rushT = mine.boosting ? 1 : cl((speed(mine) - 22) / 62, 0, 1) ** 1.3 * .7; }
     world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } drawFlow(dt); sound(dt, cinema);
   }
-  if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = odd = !odd; } // every other frame is plenty
+  if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = (odd = !odd) && fit.reach >= .7; } // every other frame is plenty
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
   // Trade resolution for smoothness when the machine can't keep up.
   // The look (effects) is settled while the start camera flies round and remembered; once racing, only the sharpness may drop, in small steps.
-  if (state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === 40) { const ms = acc / 34 * 1000; frames = acc = 0; if (tune(ms, pre > 0)) { post.eco = fit.eco; refit = true; store.set('fit3', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
+  if (state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === (lite ? 30 : 40)) { const ms = acc / (frames - 6) * 1000; frames = acc = 0; if (tune(ms, pre > 0)) { suit(); refit = true; store.set('fit4', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
 }
 
 drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame);
