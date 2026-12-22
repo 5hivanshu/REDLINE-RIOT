@@ -14,7 +14,8 @@ import { makePost, makeFx } from './fx.js'; import { createEfk } from './efk.js'
 import { init, Race, newCar, speed, LAPS, MAX } from './race.js';
 import { makeTrack, angDiff, N } from './track.js';
 import { ARENAS, LEVELS } from './arenas.js';
-import { CARS, CATS, SKILLS, COOLDOWN, abilityText } from './roster.js';
+import { buildDriver } from './drivers.js';
+import { CARS, CATS, DRIVERS, SKILLS, COOLDOWN, abilityText } from './roster.js';
 import { MEME0, WHEELS, TOPS, FINISHES, KITS, TRAILS, stock, botCfg, randomCfg, sanitize } from './cfg.js';
 import { createNet } from './net.js';
 import { CREDITS } from './credits.js';
@@ -36,7 +37,8 @@ const quality = cl(store.get('gfx', coarse ? (navigator.deviceMemory || 8) < 4 ?
 renderer.shadowMap.enabled = quality > 0; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .3, 9000), world = createWorld(scene, renderer, quality), fx = makeFx(scene), efk = createEfk(renderer, scene, cam), post = makePost(renderer, scene, cam, quality);
 const beam = new THREE.SpotLight('#fff1d8', 0, 75, .5, .65, 1.1); const rim = new THREE.SpotLight('#a9c8ff', 0, 40, .7, .8, 1.4); scene.add(beam, beam.target, rim, rim.target); // the player's headlights; in the garage both light the car
-let cfg = sanitize(store.get('car3', { ...stock(CARS.findIndex(c => c.name === 'Vento GT')), name: pick(['Apex', 'Turbo', 'Slipstream', 'Rally Cat']) })), arena = ARENAS.some(a => a.id === store.get('arena2')) ? store.get('arena2') : ARENAS[0].id;
+const lucky = 1 + Math.floor(Math.random() * (DRIVERS.length - 1)); // until you choose a driver, you get one at random
+let cfg = sanitize({ driver: lucky, ...store.get('car3', { ...stock(CARS.findIndex(c => c.name === 'Vento GT')), driver: lucky, name: pick(['Apex', 'Turbo', 'Slipstream', 'Rally Cat']) }) }), arena = ARENAS.some(a => a.id === store.get('arena2')) ? store.get('arena2') : ARENAS[0].id;
 // Sharpness is a pixel budget, not a share of the screen: a small phone screen gets its full detail for the same work as a laptop window.
 const budget = () => Math.min(devicePixelRatio, Math.max(lite ? .7 : [.85, 1, 1.6][quality], Math.sqrt((lite ? [.45e6, .8e6] : [.7e6, 1.25e6, 2.6e6])[quality] / (innerWidth * innerHeight))));
 const saved = [store.get('fit3', null)].find(f => f && f.q === quality && Date.now() - f.t < 864e5), low = lite ? .55 : .68, fit = { eco: lite ? 2 : saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, low, 1) : 1 };
@@ -46,11 +48,16 @@ addEventListener('resize', () => refit = true); resize(); post.eco = fit.eco;
 
 /* ---------- state ---------- */
 let state = 'menu', busy = true, race = null, mine = null, views = new Map(), trails = new Map(), tags = new Map(), pre = 0, clock = 0, lastPos = 0, shownN = 0, sendT = 0, rush = 0, shake = 0, orbit = .35, orbitV = 0, dragging = false, resultsAt = 0, zoom = 0, waiting = false;
-let show = null, lobbyViews = [], dirty = true, camYaw = 0, fov = 60; const camP = V(), camL = V(), DUST = { coast: '#a89c7c', canyon: '#c98a5c', frost: '#eef3fa', harbor: '#8a8c90' };
+let show = null, man = null, lobbyViews = [], dirty = true, camYaw = 0, fov = 60; const camP = V(), camL = V(), DUST = { coast: '#a89c7c', canyon: '#c98a5c', frost: '#eef3fa', harbor: '#8a8c90' };
 
 /** Load a car and build its shaders out of sight, so it appears finished and in one step. */
 async function warm(v) {
   await v.done; let p; renderer.setRenderTarget(post.comp.renderTarget1); try { p = renderer.compileAsync(v.root, cam, scene); } finally { renderer.setRenderTarget(null); } await p;
+}
+/** The chosen driver stands beside the car. */
+async function pose() {
+  const of = cfg.driver; let m = null; if (of) { await breathe(); m = buildDriver(of); m.of = of; try { await warm({ root: m }); } catch { m.dispose(); return; } }
+  if (state !== 'menu') return m?.dispose(); man?.dispose(); man = m; if (m) scene.add(m);
 }
 let swap = null;
 /** Put the chosen car in the garage. The old one stays until the new one is ready; choices made meanwhile are taken up next. */
@@ -58,6 +65,7 @@ const refresh = () => swap ??= (async () => {
   while (dirty && state === 'menu') {
     dirty = false; const v = buildCar(cfg); try { await warm(v); } catch { v.dispose(); msg('That car didn\'t load. Check your internet.'); continue; }
     if (state !== 'menu') { v.dispose(); break; } show?.dispose(); show = v; scene.add(v.root); v.lights(world.night ? .8 : .25); v.headOn(world.night);
+    if ((man?.of || 0) !== cfg.driver) await pose();
   }
 })().finally(() => swap = null);
 
@@ -101,10 +109,10 @@ function hostStart() { const r = net.players.map(p => ({ ...p })); if ($('#bots'
 function clearRace() { for (const v of views.values()) v.dispose(); for (const t of trails.values()) t.dispose(); for (const t of tags.values()) { t.material.map.dispose(); t.material.dispose(); t.removeFromParent(); } views = new Map(); trails = new Map(); tags = new Map(); race?.free(); race = mine = null; au.quiet(); au.duck(.3); fx.reset(); efk.clear(); beam.intensity = 0; }
 async function start(roster, a) {
   if (state === 'load') return; state = 'load'; waiting = true; const token = start.n = (start.n || 0) + 1, gone = () => token !== start.n || state !== 'load'; await setArena(a); if (gone()) return;
-  busy = true; veil(true, net.role ? 'Waiting for everyone to load' : 'Rolling onto the grid'); clearRace(); show?.dispose(); show = null; lobbyViews.forEach(drop); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
+  busy = true; veil(true, net.role ? 'Waiting for everyone to load' : 'Rolling onto the grid'); clearRace(); show?.dispose(); man?.dispose(); show = man = null; lobbyViews.forEach(drop); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
   const guest = net.role === 'guest', me = net.role ? net.me : 0, list = roster.map(p => ({ ...p, cfg: sanitize(p.cfg) })), T = world.track;
   try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); } catch { if (gone()) return; busy = false; veil(false); quit(); msg('A car failed to load. Check your internet and try again.'); return; } if (gone()) return;
-  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); tune = makeTuner(fit, low); frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
+  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
   for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
   await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
   try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); if (gone()) return;
@@ -148,10 +156,11 @@ function onEmit(k, c, d) {
 function tag(name, bot) { const c = document.createElement('canvas'); c.width = 512; c.height = 80; const x = c.getContext('2d'); x.font = '600 50px "Barlow Condensed"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000'; x.shadowBlur = 9; x.fillStyle = bot ? '#f0eee8' : '#ffcf5a'; for (let i = 0; i < 2; i++) x.fillText(name, 256, 42, 480); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, transparent: true, depthWrite: false, fog: false, color: new THREE.Color('#fff').multiplyScalar(world.night ? 1 : 1.6) })); s.renderOrder = 7; return s; }
 
 /* ---------- garage UI ---------- */
-const SHEET = { cars: [6, 6], finish: [5, 5], parts: [5, 5], arenas: [4, 1] }; // baked preview sheets: columns, rows
+const SHEET = { cars: [6, 6], finish: [5, 5], parts: [5, 5], arenas: [4, 1], drivers: [4, 2] }; // baked preview sheets: columns, rows
 const pic = (e, sheet, i) => { const [c, r] = SHEET[sheet]; Object.assign(e.style, { backgroundImage: `url(${base}thumbs/${sheet}.webp)`, backgroundSize: `${c * 100}% ${r * 100}%`, backgroundPosition: `${c > 1 ? i % c / (c - 1) * 100 : 0}% ${r > 1 ? Math.floor(i / c) / (r - 1) * 100 : 0}%` }); return e; };
 function drawArenas() { $('#arenas').replaceChildren(...ARENAS.map((a, i) => { const b = pic(el('button', { title: `${LEVELS[a.level]}: ${a.line}`, disabled: net.role === 'guest', onclick: () => { au.unlock(); au.sfx('click'); if (net.role) net.setArena(a.id); setArena(a.id); } }, el('span', { textContent: a.name }), el('i', { className: 'l' + a.level, textContent: LEVELS[a.level] })), 'arenas', i); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', a.id === arena); return b; })); $('#risk').textContent = ARENAS.find(a => a.id === arena).line; }
-const TABS = ['Cars', 'Paint', 'Parts', 'Shape'], SW = ['#b3121d', '#ff5a1a', '#e9b400', '#7aa82a', '#0f8a6a', '#0f5fae', '#5b2fc4', '#d9486e', '#f1efe8', '#6d7680', '#14161a']; let tab = 0;
+const face = c => pic(el('i', { className: 'face' }), 'drivers', c.driver);
+const TABS = ['Cars', 'Driver', 'Paint', 'Parts', 'Shape'], SW = ['#b3121d', '#ff5a1a', '#e9b400', '#7aa82a', '#0f8a6a', '#0f5fae', '#5b2fc4', '#d9486e', '#f1efe8', '#6d7680', '#14161a']; let tab = 0;
 function change(o) { cfg = sanitize({ ...cfg, ...o }); store.set('car3', cfg); dirty = true; drawCard(); if (net.role) { clearTimeout(change.t); change.t = setTimeout(() => net.setCfg(cfg), 250); } }
 function drawCard() { const c = CARS[cfg.body], s = SKILLS[c.ab]; $('#card').replaceChildren(el('h2', { innerHTML: `<svg viewBox="0 0 200 200" role="img" aria-label="Its steering wheel">${wheelArt(cfg.body)}</svg>` }, c.name), el('p', { textContent: `${c.line}. ${VOICES[cfg.body].note}.` }), el('dl', {}, ...[['Top speed', c.sp], ['Acceleration', c.ac], ['Grip', c.gr], ['Toughness', c.ma]].map(([n, v]) => { const i = el('i'); i.style.width = v + '%'; return el('div', {}, el('dt', { textContent: n }), el('dd', { ariaLabel: `${v} of 100` }, i)); })), el('p', {}, el('b', { textContent: c.abn }), `: ${abilityText(c).charAt(0).toLowerCase() + abilityText(c).slice(1)}`)); }
 function drawGarage() {
@@ -166,8 +175,9 @@ function drawGarage() {
     return el('div', { className: 'any' }, el('p', { textContent: `Type an emoji or a word, or use any picture. It becomes your ${what}.` }), el('div', { className: 'row' }, t, el('button', { textContent: 'Use a picture', onclick: () => f.click() }), f), el('div', { className: 'emo' }, ...['🗿', '🐸', '👟', '🍔', '🐙', '🛸', '🪿', '👑'].map(q => el('button', { textContent: q, onclick: () => { t.value = q; change({ [key]: q }); } }))));
   };
   $('#panel').replaceChildren(...[
-    () => CATS.map((n, k) => block(n, grid(2, ...CARS.map((c, i) => c.cat === k ? tile(c.name, cfg.body === i, () => { change({ ...stock(i, cfg.name), any: cfg.any, hat: cfg.hat, trail: cfg.trail }); au.rev(i); }, 'cars', i) : null).filter(Boolean)), ...(k === 4 && cfg.body === MEME0 ? [anything('any', 'car')] : []))),
-    () => [block('Finish', opts('finish', FINISHES, 0, 'finish')), color('paint', 'Main colour'), color('accent', 'Second colour'), color('rim', 'Wheels'), color('glow', 'Underglow'), el('button', { textContent: 'Surprise me', onclick: () => { const r = randomCfg(cfg.name); change({ ...r, body: cfg.body, any: cfg.any, hat: cfg.hat }); drawGarage(); } })],
+    () => CATS.map((n, k) => block(n, grid(2, ...CARS.map((c, i) => c.cat === k ? tile(c.name, cfg.body === i, () => { change({ ...stock(i, cfg.name), driver: cfg.driver, any: cfg.any, hat: cfg.hat, trail: cfg.trail }); au.rev(i); }, 'cars', i) : null).filter(Boolean)), ...(k === 4 && cfg.body === MEME0 ? [anything('any', 'car')] : []))),
+    () => [block('Driver', el('p', { textContent: `${DRIVERS[cfg.driver].d}.` }), grid(3, ...DRIVERS.map((d, i) => { const t = tile(d.n, cfg.driver === i, () => change({ driver: i }), 'drivers', i); t.firstChild.style.aspectRatio = 1; return t; })))],
+    () => [block('Finish', opts('finish', FINISHES, 0, 'finish')), color('paint', 'Main colour'), color('accent', 'Second colour'), color('rim', 'Wheels'), color('glow', 'Underglow'), el('button', { textContent: 'Surprise me', onclick: () => { const r = randomCfg(cfg.name); change({ ...r, body: cfg.body, driver: cfg.driver, any: cfg.any, hat: cfg.hat }); drawGarage(); } })],
     () => [block('Body kit', opts('kit', KITS, 0)), block('Wheels', opts('wheels', WHEELS, 14)), block('Roof', opts('top', TOPS, 6), ...(cfg.top === 1 ? [anything('hat', 'roof piece')] : [])), block('Nitro trail', grid(3, ...TRAILS.map((n, i) => tile(n, cfg.trail === i, () => change({ trail: i })))))],
     () => [slide('l', 'Length', .85, 1.25), slide('w', 'Width', .85, 1.25), slide('h', 'Height', .75, 1.5), el('button', { textContent: 'Reset shape', onclick: () => { change({ l: 1, w: 1, h: 1 }); drawGarage(); } })],
   ][tab]());
@@ -227,12 +237,12 @@ function hud(dt) {
   $('#wrong').hidden = !(race.live && !mine.out && speed(mine) > 6 && mine.vx * mine.loc.tx + mine.vz * mine.loc.tz < -4); if (race.t > 14) $('#keys').classList.add('off');
   if ((hudT -= dt) > 0) return; hudT = .12; const L = world.track.L;
   $('#pos b').textContent = p + 1; $('#pos i').textContent = `/${rank.length}`; $('#lap b').textContent = `Lap ${cl(Math.floor(mine.prog / L) + 1, 1, LAPS)} of ${LAPS}`; $('#lap span').textContent = fmt(mine.finish || race.t);
-  $('#board').replaceChildren(...rank.map(c => { const gap = c === rank[0] ? 'Leader' : c.finish && rank[0].finish ? `+${(c.finish - rank[0].finish).toFixed(1)}` : `+${(Math.max(0, rank[0].prog - c.prog) / Math.max(20, speed(c))).toFixed(1)}`, li = el('li', { className: (c === mine ? 'me' : '') + (c.out > 0 ? ' out' : '') }, el('span', { textContent: c.cfg.name }), el('em', { textContent: gap })); li.style.setProperty('--c', c.cfg.paint); return li; }));
+  $('#board').replaceChildren(...rank.map(c => { const gap = c === rank[0] ? 'Leader' : c.finish && rank[0].finish ? `+${(c.finish - rank[0].finish).toFixed(1)}` : `+${(Math.max(0, rank[0].prog - c.prog) / Math.max(20, speed(c))).toFixed(1)}`, li = el('li', { className: (c === mine ? 'me' : '') + (c.out > 0 ? ' out' : '') }, face(c.cfg), el('span', { textContent: c.cfg.name }), el('em', { textContent: gap })); li.style.setProperty('--c', c.cfg.paint); return li; }));
   mctx.clearRect(0, 0, 360, 360); mctx.drawImage(mapBg, 0, 0); for (const c of [...rank].reverse()) { mctx.beginPath(); mctx.arc(...mp(c.x, c.z), c === mine ? 13 : 9, 0, 7); mctx.fillStyle = c === mine ? '#e0161c' : '#8d949c'; mctx.fill(); mctx.lineWidth = 3; mctx.strokeStyle = '#0f1012'; mctx.stroke(); }
 }
 function results() {
   const r = race.rank(), p = r.indexOf(mine); $('#results').hidden = false; $('#results h2').textContent = p === 0 ? 'You won' : `You finished ${p + 1}${ORD[p]}`;
-  const top = store.get('skill', 0); if (flow.total > top) store.set('skill', flow.total); $('#skillsum').textContent = `Skill score ${nf(flow.total)}` + (flow.total > top && flow.total ? '. New record!' : `. Your record ${nf(Math.max(top, flow.total))}`); $('#results ol').replaceChildren(...r.map(c => el('li', { className: c === mine ? 'me' : '' }, el('b', { textContent: c.cfg.name }), el('span', { textContent: c.finish ? fmt(c.finish) : 'Still racing' })))); $('#again').textContent = !net.role ? 'Race again' : 'Back to lobby'; $('#again').hidden = net.role === 'guest'; $('#quit').textContent = net.role ? 'Leave room' : 'Back to garage';
+  const top = store.get('skill', 0); if (flow.total > top) store.set('skill', flow.total); $('#skillsum').textContent = `Skill score ${nf(flow.total)}` + (flow.total > top && flow.total ? '. New record!' : `. Your record ${nf(Math.max(top, flow.total))}`); $('#results ol').replaceChildren(...r.map(c => el('li', { className: c === mine ? 'me' : '' }, face(c.cfg), el('b', { textContent: c.cfg.name }), el('span', { textContent: c.finish ? fmt(c.finish) : 'Still racing' })))); $('#again').textContent = !net.role ? 'Race again' : 'Back to lobby'; $('#again').hidden = net.role === 'guest'; $('#quit').textContent = net.role ? 'Leave room' : 'Back to garage';
 }
 
 /* ---------- cameras ---------- */
@@ -297,7 +307,7 @@ function step(dt, raw) {
   let rushT = 0; cam.clearViewOffset(); const start0 = world.track.at(8);
   if (state === 'menu') {
     if (dirty) refresh();
-    show?.sync(parked(8, 0, .0), dt, clock); for (const v of lobbyViews) v.sync(parked(4 - v.i * 5, v.i % 2 ? 4.4 : -4.4, 0), dt, clock); if (!dragging) { orbitV += (.09 - orbitV) * Math.min(1, dt * 1.5); orbit += orbitV * dt; }
+    show?.sync(parked(8, 0, .0), dt, clock); if (man) { const p = world.track.at(7.5, cfg.w + .6); man.position.set(p.x, p.y, p.z); man.rotation.y = orbit; /* by the door, looking at you */ man.anim[0](clock); } for (const v of lobbyViews) v.sync(parked(4 - v.i * 5, v.i % 2 ? 4.4 : -4.4, 0), dt, clock); if (!dragging) { orbitV += (.09 - orbitV) * Math.min(1, dt * 1.5); orbit += orbitV * dt; }
     const wide = innerWidth > 900 && !(coarse && innerHeight <= 500), lit = (l, a, r, h, k) => { l.position.set(start0.x + Math.sin(a) * r, start0.y + h, start0.z + Math.cos(a) * r); l.target.position.set(start0.x, start0.y + .5, start0.z); l.intensity = k; }; lit(beam, orbit + .9, 8, 5, world.night ? 60 : 34); lit(rim, orbit - 1.9, 7, 4, world.night ? 46 : 26);
     cam.fov = wide ? 34 : 52; orbitCam(start0.x, start0.y, start0.z, orbit, 8.6 * (1 + zoom) * Math.max(1, cfg.l, cfg.h * .9), 1.15 + zoom, .72); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * .022, innerHeight * .07, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .24, innerWidth, innerHeight); world.update(clock, cam, start0);
   } else {

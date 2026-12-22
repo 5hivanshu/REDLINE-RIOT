@@ -49,3 +49,14 @@ export const COOLDOWN = { surge: 20, shield: 20, ghost: 20, rail: 22, titan: 20,
 const TWIST = { boost: 'a kick of speed', shield: 'a short shield', ghost: 'a moment as a ghost', rail: 'extra grip', tank: 'some nitro', hp: 'a small repair' };
 /** What a car's own ability does, twist included. */
 export const abilityText = c => { const t = Object.keys(c.tw).map(k => TWIST[k]); return SKILLS[c.ab].d + (t.length ? `, plus ${t.join(' and ')}` : ''); };
+
+/** Drivers and their skills. perk values are read by race.js; how each one looks is in drivers.js, in the same order. */
+export const DRIVERS = [
+  { n: 'No driver', d: 'Tinted glass, no perk', perk: {} },
+  { n: 'Modi Ji', d: 'Drift king: slides easier and earns more nitro', perk: { drift: 1.25 } },
+  { n: 'Shah Ji', d: 'Iron wall: his car takes far less damage', perk: { tough: .72 } },
+  { n: 'Bapu', d: 'Ahimsa: rivals\' slams and missiles lose half their force', perk: { calm: .5 } },
+  { n: 'Bhaijaan', d: 'Full speed: higher top speed', perk: { top: 1.03 } },
+  { n: 'Trump', d: 'Big launch: more pull off the line', perk: { acc: 1.04 } },
+  { n: 'Putin', d: 'Ice cold: loses less grip on ice, water and sand', perk: { cold: .3 } },
+];

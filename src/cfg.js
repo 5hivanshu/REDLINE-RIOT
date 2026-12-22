@@ -1,5 +1,5 @@
 // The car "recipe". It arrives from other players, so sanitize() is the trust boundary.
-import { CARS } from './roster.js';
+import { CARS, DRIVERS } from './roster.js';
 export const MEME0 = CARS.findIndex(c => c.cat === 4);
 export const WHEELS = ['Stock', 'Donut', 'Pizza', 'Sneakers', 'Melon', 'Disco'];
 export const TOPS = ['Nothing', 'Anything', 'Crown', 'Propeller', 'Top hat', 'Big wing', 'Rockets', 'Shades'];
@@ -13,10 +13,10 @@ const COLORS = ['#b3121d', '#e9b400', '#d9d8d2', '#0f5fae', '#0f8a6a', '#5b2fc4'
 const pick = a => a[Math.floor(Math.random() * a.length)], ri = n => Math.floor(Math.random() * n), rf = (a, b) => a + Math.random() * (b - a);
 
 /** A car as it leaves the showroom. */
-export const stock = (body, name = 'Player') => ({ name, body, wheels: 0, top: 0, trail: 0, l: 1, w: 1, h: 1, any: '🗿', hat: '🔥', ...CARS[body].look });
+export const stock = (body, name = 'Player') => ({ name, body, driver: 0, wheels: 0, top: 0, trail: 0, l: 1, w: 1, h: 1, any: '🗿', hat: '🔥', ...CARS[body].look });
 export const DEFAULT = stock(0);
 /** Bots mostly drive showroom cars, so a grid looks like a real grid. */
-export const botCfg = () => { const c = stock(Math.random() < .85 ? ri(MEME0) : MEME0 + ri(CARS.length - MEME0), pick(NAMES)); if (CARS[c.body].cat > 0) c.paint = pick(COLORS); c.trail = ri(5); return c; };
+export const botCfg = () => { const c = stock(Math.random() < .85 ? ri(MEME0) : MEME0 + ri(CARS.length - MEME0), pick(NAMES)); if (CARS[c.body].cat > 0) c.paint = pick(COLORS); c.trail = ri(5); c.driver = ri(DRIVERS.length); return c; };
 export const randomCfg = name => { const wild = Math.random() < .3; return { ...stock(ri(CARS.length), name), wheels: wild ? ri(WHEELS.length) : 0, top: wild ? ri(TOPS.length) : 0, finish: ri(FINISHES.length), kit: ri(KITS.length), trail: ri(TRAILS.length), paint: pick(COLORS), accent: pick(COLORS), glow: pick(COLORS.slice(0, 7)), rim: pick(COLORS), l: rf(.92, 1.1), w: rf(.95, 1.1), h: rf(.92, 1.12), any: pick(EMOJI), hat: pick(EMOJI) }; };
 
 const int = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0;
@@ -28,7 +28,7 @@ export function sanitize(c) {
   c = c && typeof c === 'object' ? c : {};
   return {
     name: String(c.name ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) || 'Player',
-    body: int(c.body, CARS.length), wheels: int(c.wheels, WHEELS.length), top: int(c.top, TOPS.length), finish: int(c.finish, FINISHES.length), kit: int(c.kit, KITS.length), trail: int(c.trail, TRAILS.length),
+    body: int(c.body, CARS.length), driver: int(c.driver, DRIVERS.length), wheels: int(c.wheels, WHEELS.length), top: int(c.top, TOPS.length), finish: int(c.finish, FINISHES.length), kit: int(c.kit, KITS.length), trail: int(c.trail, TRAILS.length),
     paint: col(c.paint), accent: col(c.accent), glow: col(c.glow), rim: col(c.rim), l: num(c.l, .85, 1.25), w: num(c.w, .85, 1.25), h: num(c.h, .75, 1.5), any: any(c.any), hat: any(c.hat),
   };
 }
