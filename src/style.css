@@ -141,5 +141,6 @@ html{color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:#5a616b #0000}
 .coarse #slam:not(.on){opacity:.35}.noriot :is(#riot,.bar.riot){display:none}
 #mover .yes{background:linear-gradient(#ff5a50,#c30a15)}#mover{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:8;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:min(420px,60vw);text-align:center;background:#0a0b0eeb;padding:14px 18px}#mover p{width:100%;font-weight:600}
 .moving #menu,.moving #opts,.moving :is(#tl,#board,#dash,#feed,#mode,#map,#pz,#offer,#pops,#aim,#flow,#wrong,#ping,#keys){display:none!important}.moving #hud{opacity:1!important;z-index:7}.moving :is(#wheel,#ped>*,#skills .sk,#riot){outline:2px dashed #ffffff90;outline-offset:3px}
+@media(pointer:fine) and (max-width:1060px){#hud:has(#mode:not([hidden])) #tl .face{display:none}#hud:has(#mode:not([hidden])) #tl{padding-right:20px}}
 @media(pointer:fine) and (max-width:980px){.sk{width:112px;padding:9px 9px 10px}.sk span{font-size:15px}}
 @media(pointer:fine) and (max-width:780px){.sk{width:58px;height:62px;grid-template-columns:1fr;padding:6px}.sk span{display:none}.sk kbd{position:absolute;left:4px;top:4px}#offer button{width:120px}#dash{zoom:calc(var(--hs,1)*.8)}}
