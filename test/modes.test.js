@@ -43,7 +43,7 @@ test('last engine standing: one life, the ring hurts only outside, somebody alwa
 });
 test('last engine standing: a pickup works once', () => { const m = match('lastEngine', 2), c = m.cars[0]; m.M.act('drop', { at: 0, what: 'repair', n: 77 }); const b = m.r.drops.find(b => b.n === 77); c.hp = 30; m.r.put(c, PIT.pose(b.x, b.z, 0, b.y), 0, 0); m.run(.3); assert.equal(c.hp, 75); assert.ok(b.off); c.hp = 30; m.run(.5); assert.equal(c.hp, 30); assert.ok(m.sent.some(e => e.k === 'drop' && e.n === 77)); });
 test('infection: touch infects, not right after turning; survivors win on time, infected when nobody is left', () => {
-  let m = match('infection'); m.M.act('inf', { id: 0 }); ram(m, m.cars[0], m.cars[1], 14); assert.ok(!(1 in m.S().inf), 'too early'); m.run(1.6); ram(m, m.cars[0], m.cars[1]); assert.ok(1 in m.S().inf); m.run(121); assert.equal(m.S().over.team, 'ok'); assert.deepEqual(m.S().over.win, [2, 3]);
+  let m = match('infection'); m.M.act('inf', { id: 0 }); ram(m, m.cars[0], m.cars[1], 14); assert.ok(!(1 in m.S().inf), 'too early'); m.run(6.1); ram(m, m.cars[0], m.cars[1]); assert.ok(1 in m.S().inf); ram(m, m.cars[0], m.cars[2], 14); assert.ok(!(2 in m.S().inf), 'the one who just infected has to wait too'); m.run(76); assert.equal(m.S().over.team, 'ok'); assert.deepEqual(m.S().over.win, [2, 3]);
   m = match('infection', 3); m.M.act('inf', { id: 0 }); m.M.act('inf', { id: 1, by: 0 }); m.M.act('inf', { id: 2, by: 1 }); m.run(.1); assert.equal(m.S().over.team, 'inf');
 });
 test('juggernaut: armour grows with the hunters, phases, three lives, both endings, a new boss next time', () => {

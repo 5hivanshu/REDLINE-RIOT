@@ -6,7 +6,7 @@ export default {
   id: 'juggernaut', name: 'Juggernaut', line: 'One monster, five hunters. Bring it down together.', tip: ['One car is the Juggernaut', 'Hunters have three lives. Leave the red circles', 'Bring it down before time runs out'], min: 2, max: 6, on: 'field', time: 180, length: 'Up to 3 min', opts: ['time', 'pick'], stats: { boss: 0, downs: 0 },
   init(M) { const L = M.race.cars, b = L[M.opt.turn % L.length]; Object.assign(M.S, { boss: b.id, lives: Object.fromEntries(L.filter(c => c !== b).map(c => [c.id, LIVES])), ph: 0, next: 9, zones: [] }); },
   team: (M, c) => c.id === M.S.boss ? 'boss' : 'hunt',
-  mods(M, c) { const n = M.race.cars.length - 1; return c.id === M.S.boss ? { armor: 1 / (1 + .42 * n), mass: 1.9, acc: 1.12, top: 1.02 + M.S.ph * .015, dmg: 1.35, heal: 0, size: 1.28 } : { armor: .85 }; }, // tougher with every extra hunter
+  mods(M, c) { const n = M.race.cars.length - 1; return c.id === M.S.boss ? { armor: 1 / (1 + .68 * n), mass: 1.9, acc: 1.12, top: 1.02 + M.S.ph * .015, dmg: 1.42, heal: 0, size: 1.28 } : { armor: .85 }; }, // tougher with every extra hunter
   does: {
     phase(M, d) { M.S.ph = d.ph; },
     aim(M, d) { M.S.zones = d.z.map(z => ({ ...z, at: M.S.t + d.warn })); },
