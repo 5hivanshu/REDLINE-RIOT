@@ -1,6 +1,6 @@
 # Phase 3 progress
 
-Branch: `feature/phase-3-multiplayer-mayhem` (from `main` a5e9d01). Not merged, not deployed.
+Branch: `feature/phase-3-multiplayer-mayhem` (from `main` a5e9d01). Merged into `main` and live since 23 December 2026.
 
 **All stages are built.** 131 of 131 tests pass and the build works. State of each part: [docs/PHASE_3_REPORT.md](docs/PHASE_3_REPORT.md).
 
@@ -15,5 +15,3 @@ Branch: `feature/phase-3-multiplayer-mayhem` (from `main` a5e9d01). Not merged, 
 - The match ends when the host leaves.
 - Physics is its own file, so the page has less to read and a failed download is tried again.
 
-## Next
-A person decides about merging into `main`, which also puts it live.
