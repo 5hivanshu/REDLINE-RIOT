@@ -1,6 +1,6 @@
 import { coarse, lite } from './tier.js';
 import { createDrama, calm, setCalm } from './drama.js';
-import { brighten, makeTuner } from './fit.js'; import { icon } from './icons.js';
+import { brighten, makeTuner, usual } from './fit.js'; import { icon } from './icons.js';
 import { wheelArt } from './wheels.js';
 import * as THREE from 'three';
 import '@fontsource/barlow-condensed/latin-500.css';
@@ -64,7 +64,7 @@ let rebuild = false;
 function picture() {
   if (coarse && lite === (opts.gfx === 'high' || opts.gfx === 'ultra')) { if (state === 'menu' && !net.role) location.reload(); return; } // phones: these two need the other build of the whole game
   prof = PROFILES[opts.gfx] || suits; const q = quality; quality = prof.q; if (world.detail(prof)) rebuild = true; if (q !== quality) { post.dispose(); post = makePost(renderer, scene, cam, quality); }
-  if (auto()) Object.assign(fit, { eco: lite ? 2 : 0, k: 1 }, lite && { reach: 1 }); manual(); tune = makeTuner(fit, low); frames = acc = 0; fx.share = prof.part; post.glow = prof.bloom; maxPr = budget(); suit(); refit = true; if (state === 'menu' && rebuild) setArena(arena);
+  if (auto()) Object.assign(fit, { eco: lite ? 2 : 0, k: 1 }, lite && { reach: 1 }); manual(); tune = makeTuner(fit, low); frames = 0; acc = []; fx.share = prof.part; post.glow = prof.bloom; maxPr = budget(); suit(); refit = true; if (state === 'menu' && rebuild) setArena(arena);
 }
 
 /* ---------- state ---------- */
@@ -140,7 +140,7 @@ async function start(roster, a, again = false) {
   const guest = net.role === 'guest', me = net.role ? net.me : 0, list = roster.map(p => ({ ...p, cfg: sanitize(p.cfg) })), T = world.track;
   for (;;) try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); break; } catch { if (gone()) return; if (!await ask('A car didn\'t load.', true)) return quit(); if (gone()) return; } if (gone()) return;
   await stage('Preparing physics'); if (gone()) return;
-  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (auto() && brighten(fit)) { suit(); refit = true; } frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
+  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (auto() && brighten(fit)) { suit(); refit = true; } frames = 0; acc = []; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
   await stage('Preparing opponents'); if (gone()) return;
   for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
   await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; await stage('Compiling shaders'); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
@@ -340,7 +340,7 @@ function cine(t) { // 0..6.2 s before the countdown: arena, a corner, the grid
 }
 
 /* ---------- main loop ---------- */
-let odd = false, prev = performance.now(), frames = 0, acc = 0; const parked = (s, lat, h) => { const q = world.track.at(s, lat), a = q.h + h, up = q.y; return { vis: { x: q.x, y: up, z: q.z, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }, vx: 0, vz: 0, h: a, steer: 0, wheel: h ? .3 : 0, slot: 0, susp: [0, 0, 0, 0], air: 0, hp: 100 }; };
+let odd = false, prev = performance.now(), frames = 0, acc = []; const parked = (s, lat, h) => { const q = world.track.at(s, lat), a = q.h + h, up = q.y; return { vis: { x: q.x, y: up, z: q.z, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }, vx: 0, vz: 0, h: a, steer: 0, wheel: h ? .3 : 0, slot: 0, susp: [0, 0, 0, 0], air: 0, hp: 100 }; };
 function simulate(dt) {
   const was = pre; pre = Math.max(0, pre - dt); const n = Math.ceil(pre); if (pre <= 3 && n !== shownN) { shownN = n; if (n > 0) { big(String(n), 950); world.lights(4 - n); au.sfx('beep'); au.duck(.17); } }
   if (was > 0 && pre === 0) { race.live = true; big('Go', 1000); if (!calm) for (let i = 0; i < (lite ? 2 : 5); i++) { const q = world.track.at(130 + i * 26, (i % 2 ? 1 : -1) * (world.track.wall + 24)); setTimeout(() => state === 'race' && fx.firework(q.x, q.y + 46 + i * 5, q.z), i * 170); } if (coarse) pop('Hold Gas to drive', 'good'); world.lights(4); au.sfx('go'); } const i = input(); race.tick(dt, { [mine.id]: i });
@@ -387,7 +387,7 @@ function step(dt, raw) {
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, opts.blur ? rush : 0, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
   // Trade resolution for smoothness when the machine can't keep up.
   // The look (effects) is settled while the start camera flies round and remembered; once racing, sharpness drops in small steps, and effects go once if that is not enough.
-  if (auto() && state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === (lite ? 30 : 40)) { const ms = acc / (frames - 6) * 1000; frames = acc = 0; if (tune(opts.fps ? Math.min(ms, ms * opts.fps / 60) : ms, pre > 0)) { suit(); refit = true; store.set('fit5', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
+  if (auto() && state === 'race' && raw < .2 && ++frames > 6) { acc.push(raw * 1000); if (frames === (lite ? 30 : 40)) { const ms = usual(acc); frames = 0; acc = []; if (tune(opts.fps ? Math.min(ms, ms * opts.fps / 60) : ms, pre > 0)) { suit(); refit = true; store.set('fit5', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
 }
 
 drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame); setTimeout(efk.load, 1500); performance.mark('garage');
