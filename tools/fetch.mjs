@@ -4,7 +4,7 @@ const RAW = process.argv[2]; if (!RAW) throw new Error('usage: node tools/fetch.
 const save = async (url, to) => { const p = path.join(RAW, to); if (fs.existsSync(p)) return; const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, Buffer.from(await r.arrayBuffer())); };
 const gh = 'https://raw.githubusercontent.com/', CARS = {
   hyper: 'drcollect/collect-cars/main/models/full/hypercar.glb', wedge: 'drcollect/collect-cars/main/models/full/wedge.glb', rally: 'drcollect/collect-cars/main/models/full/rally.glb', endurance: 'drcollect/collect-cars/main/models/full/endurance.glb', streamliner: 'drcollect/collect-cars/main/models/full/streamliner.glb',
-  italia: 'mrdoob/three.js/dev/examples/models/gltf/ferrari.glb', concept: 'KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb', e30: 'ahnuchen/auto-atlas/master/public/models/free_bmw_m3_e30.glb', sedan: 'ahnuchen/auto-atlas/master/public/models/tesla_2018_model_3.glb',
+  concept: 'KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb', e30: 'ahnuchen/auto-atlas/master/public/models/free_bmw_m3_e30.glb', sedan: 'ahnuchen/auto-atlas/master/public/models/tesla_2018_model_3.glb',
 };
 export const TEX = ['asphalt_pit_lane', 'rocky_terrain_02', 'rock_face_03', 'red_sand', 'cliff_side', 'snow_02', 'rock_face_04', 'concrete_floor_worn_001', 'concrete_wall_008', 'gravelly_sand'];
 export const SKY = ['kloppenheim_06_puresky', 'belfast_sunset_puresky', 'rosendal_park_sunset_puresky', 'qwantani_dusk_2_puresky'];

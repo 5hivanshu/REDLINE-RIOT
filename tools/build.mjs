@@ -3,7 +3,7 @@ import fs from 'node:fs'; import sharp from 'sharp'; import { Document } from '@
 const [RAW, only] = process.argv.slice(2), want = k => !only || only === k; await MeshoptSimplifier.ready;
 for (const d of ['cars', 'tex', 'sky', 'props']) fs.mkdirSync('public/' + d, { recursive: true });
 
-const CARS = { italia: { len: 4.53, flip: 1 }, concept: { len: 4.6 }, e30: { len: 4.35 }, sedan: { len: 4.69, flip: 1 }, hyper: { len: 4.7 }, wedge: { len: 4.4 }, rally: { len: 4.6 }, endurance: { len: 4.9 }, streamliner: { len: 5.2 } };
+const CARS = { concept: { len: 4.6 }, e30: { len: 4.35 }, sedan: { len: 4.69, flip: 1 }, hyper: { len: 4.7 }, wedge: { len: 4.4 }, rally: { len: 4.6 }, endurance: { len: 4.9 }, streamliner: { len: 5.2 } };
 const role = (m, node) => {
   const n = (m?.getName() || '') + ' ' + node;
   if (/Paint 2/i.test(n)) return 'paint2'; if (/Body_Color|M3_PAINT|Paint_Satin|Wedge_Paint|Streamliner_Liquid|Paint 1|body_primary|primary/i.test(n)) return 'paint';
@@ -29,7 +29,7 @@ async function car(id, { len, flip }) {
     let name = node.getName(); for (let p = node.getParentNode(); p; p = p.getParentNode()) name += ' ' + p.getName();
     for (const pr of mesh.listPrimitives()) {
       const P = pr.getAttribute('POSITION'), Nn = pr.getAttribute('NORMAL'), U = pr.getAttribute('TEXCOORD_0'), m = pr.getMaterial(), I = pr.getIndices(), n = I ? I.getCount() : P.getCount(), v = [], t = m?.getBaseColorTexture() && tex.get(m.getBaseColorTexture()), f = m?.getBaseColorFactor() || [.5, .5, .5, 1], e = [];
-      for (let i = 0; i < n; i++) { const k = I ? I.getScalar(i) : i, p = mul(M, P.getElement(k, e), 1), q = Nn ? mul(M, Nn.getElement(k, e), 0) : [0, 1, 0], l = Math.hypot(...q) || 1; let c = f.slice(0, 3); if (id === 'italia' && /leather|interior|plastic_gray/i.test(m?.getName())) c = c.map(x => x * .12); if (t && U) { const u = U.getElement(k, e), x = Math.floor(((u[0] % 1) + 1) % 1 * t.width) % t.width, y = Math.floor(((u[1] % 1) + 1) % 1 * t.height) % t.height, o = (y * t.width + x) * t.channels; c = c.map((a, j) => a * lin(t.data[o + j] / 255)); } v.push({ p, n: q.map(a => a / l), c }); }
+      for (let i = 0; i < n; i++) { const k = I ? I.getScalar(i) : i, p = mul(M, P.getElement(k, e), 1), q = Nn ? mul(M, Nn.getElement(k, e), 0) : [0, 1, 0], l = Math.hypot(...q) || 1; let c = f.slice(0, 3); if (t && U) { const u = U.getElement(k, e), x = Math.floor(((u[0] % 1) + 1) % 1 * t.width) % t.width, y = Math.floor(((u[1] % 1) + 1) % 1 * t.height) % t.height, o = (y * t.width + x) * t.channels; c = c.map((a, j) => a * lin(t.data[o + j] / 255)); } v.push({ p, n: q.map(a => a / l), c }); }
       if (det < 0) for (let i = 0; i < n; i += 3) [v[i + 1], v[i + 2]] = [v[i + 2], v[i + 1]];
       parts.push({ v, name, role: role(m, name.split(' ')[0]), mat: m?.getName() || '' });
     }
@@ -40,8 +40,7 @@ async function car(id, { len, flip }) {
   for (const { v } of parts) for (const q of v) { let x = (q.p[0] - cx) * s, y = (q.p[1] - a[1]) * s, z = (q.p[2] - cz) * s, [nx, ny, nz] = q.n; if (swap) [x, z, nx, nz] = [-z, x, -nz, nx]; q.p = [x * sg, y, z * sg]; q.n = [nx * sg, ny, nz * sg]; }
   for (const p of [...parts]) if (/wheels(\.001)?_wheels|wheels(\.001)?_mov/.test(p.name)) { parts.splice(parts.indexOf(p), 1); const q = {}; for (let i = 0; i < p.v.length; i += 3) { const t = p.v.slice(i, i + 3); (q[(t[0].p[0] > 0) + ',' + (t[0].p[2] > 0)] ??= []).push(...t); } for (const v of Object.values(q)) parts.push({ ...p, v }); } // left+right wheels in one mesh
   for (const p of [...parts]) { // no maker badges or lettering
-    if (/EMBLEM|Ferrari_Yellow|_0098_|logo/i.test((p.mat || '') + p.name)) parts.splice(parts.indexOf(p), 1);
-    else if (id === 'italia' && /chrome/i.test((p.mat || '') + p.name)) { const v = []; for (let i = 0; i < p.v.length; i += 3) { const t = p.v.slice(i, i + 3), c = [0, 1, 2].map(k => (t[0].p[k] + t[1].p[k] + t[2].p[k]) / 3); if (!(Math.abs(c[0]) < .3 && Math.abs(c[2]) > 1.85 && c[1] > .44)) v.push(...t); } p.v = v; }
+    if (/EMBLEM|_0098_|logo/i.test((p.mat || '') + p.name)) parts.splice(parts.indexOf(p), 1);
   }
   const W = [[], [], [], []], body = [];
   for (const p of parts) { const [lo, hi] = bb([p]), d = hi.map((h, i) => h - lo[i]), c = hi.map((h, i) => (h + lo[i]) / 2); if (/wheel|tire|tyre|rim_|_rim|hub_|disc|nuts|centre|brake /i.test(p.name.replace(/Steering\w*/gi, '')) && d[0] < .55 && d[1] < 1.15 && c[1] < .65 && Math.abs(c[2]) > .4 && !/caliper|logo/i.test(p.name)) W[(c[2] > 0 ? 0 : 2) + (c[0] > 0 ? 0 : 1)].push(p); else body.push(p); }
