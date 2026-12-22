@@ -59,7 +59,7 @@ export function engines(dt, w) {
   }
   const v = Math.hypot(me.vx, me.vz), ground = !me.air && !me.out, k = w.vol * (me.out > 0 ? 0 : 1), sl = ground && !me.off ? cl((me.slip - 2) / 7, 0, 1) * cl(v / 12, 0, 1) : 0, s = cl(v / 80, 0, 1.2), hum = Math.sin(t * 23) * 40;
   T(skid.g.gain, k * sl * .85, .04); skid.fs[0].frequency.value = 980 + sl * 260 + hum; skid.fs[1].frequency.value = 1520 + sl * 380 - hum; T(gravel.g.gain, k * (ground ? me.off ? cl(v / 25, 0, 1) * .8 : s * .1 : 0), .05);
-  T(wind.g.gain, k * s ** 2.2 * .5); wind.fs[0].frequency.value = 350 + s * 1100 + Math.sin(t * 2.3) * 90; T(jet.g.gain, k * (me.boosting ? .5 : 0), me.boosting ? .05 : .18); jet.fs[1].frequency.value = 1100 + v * 14; jet.o.frequency.value = 44 + v * .3 + Math.random() * 6; T(echo.gain, w.tunnel ? .55 : w.city ? .13 : .04, .15);
+  T(wind.g.gain, k * s ** 1.9 * .62); wind.fs[0].frequency.value = 350 + s * 1100 + Math.sin(t * 2.3) * 90; T(jet.g.gain, k * (me.boosting ? .5 : 0), me.boosting ? .05 : .18); jet.fs[1].frequency.value = 1100 + v * 14; jet.o.frequency.value = 44 + v * .3 + Math.random() * 6; T(echo.gain, w.tunnel ? .55 : w.city ? .13 : .04, .15);
 }
 /** Blip the throttle: what you hear when you pick a car in the garage. */
 let blip; export function rev(i) {
@@ -84,6 +84,7 @@ export const sfx = (k, v = 1) => {
       const t = ac.currentTime, n = v * v; if (v > .35) { sweep('highpass', 3000, 700, .7, .001, .07, 1.1 * n); tone('sine', 150, 22, 1.7, 1.2 * v); } sweep('lowpass', 500 + 3600 * n, 70, .8, .004, 1.5, 1.5 * v); sweep('bandpass', 900, 160, .7, .01, .5, .9 * v); for (const [d, g] of [[.22, .4], [.48, .24], [.85, .13]]) sweep('lowpass', 380, 60, .7, .05, 1.2, g * v, t + d);
       if (v > .5) for (let i = 0; i < 9; i++) tone('triangle', 900 + Math.random() * 2600, 700, .05 + Math.random() * .1, .05, t + .45 + Math.random() * .9, world); if (music) { const m = music.gain; m.cancelScheduledValues(t); m.setTargetAtTime(.04, t, .02); m.setTargetAtTime(level, t + .7, .5); } },
     nitro: () => { sweep('lowpass', 300, 5200, 1, .16, .5, .8 * v); sweep('highpass', 1500, 5000, .7, .02, .3, .35 * v); tone('sine', 120, 34, .5, .9 * v, undefined, world); tone('sawtooth', 70, 210, .4, .16 * v, undefined, world); },
+    slow: () => { sweep('lowpass', 1800, 90, 1.2, .02, 1.1, .9); tone('sine', 88, 26, 1.3, .8, undefined, world); }, power: () => { tone('sine', 150, 34, .7, .75, undefined, world); sweep('bandpass', 500, 4200, 1.4, .12, .35, .55); },
     missile: () => { hiss('bandpass', 1200, .9, .5); tone('sawtooth', 160, 900, .5, .1); },
     shock: () => { tone('sine', 70, 28, .9, .9); hiss('lowpass', 500, .6, .6); }, emp: () => { tone('square', 1800, 60, .5, .12); hiss('highpass', 4000, .3, .25); }, shield: () => { for (const f of [330, 495, 660]) tone('sine', f, f * 1.02, .5, .12); }, warp: () => { tone('sine', 200, 2400, .35, .2); hiss('highpass', 2500, .5, .3); }, surge: () => { tone('sawtooth', 120, 700, .5, .14); hiss('lowpass', 1800, .7, .45); }, heal: () => [523, 784, 1047].forEach((f, i) => tone('sine', f, f, .25, .14, ac.currentTime + i * .07)),
     drop: () => tone('sine', 700, 220, .25, .2), click: () => tone('triangle', 900, 1300, .05, .08), win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone('sawtooth', f, f, .3, .12, ac.currentTime + i * .1)),

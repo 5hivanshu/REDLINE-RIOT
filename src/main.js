@@ -1,4 +1,5 @@
 import { coarse, lite } from './tier.js';
+import { createDrama, calm } from './drama.js';
 import { makeTuner } from './fit.js';
 import { wheelArt } from './wheels.js';
 import * as THREE from 'three';
@@ -50,7 +51,7 @@ let queue = Promise.resolve();
 /** Load an arena; calls queue up so two never build at once. */
 function setArena(id) {
   arena = id; store.set('arena2', id); drawArenas(); return queue = queue.then(async () => {
-    if (world.id === arena) return; const a = ARENAS.find(x => x.id === arena); busy = true; veil(true, `Loading ${a.name}`); await breathe(); await world.load(a.id); fx.reset(); fx.night(world.night); drawMap(); dirty = true; busy = false; veil(false);
+    if (world.id === arena) return; const a = ARENAS.find(x => x.id === arena); busy = true; veil(true, `Loading ${a.name}`); await breathe(); await world.load(a.id); fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; busy = false; veil(false);
   }).catch(e => { console.error(e); stop('Loading failed', 'Check your internet, then refresh the page.'); });
 }
 
@@ -93,28 +94,30 @@ async function start(roster, a) {
 function go() {
   if (!race || state !== 'load') return; state = 'race'; busy = false; veil(false); pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); drawSkills();
 }
-function toMenu() { start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
+function toMenu() { film.reset(); pace = 1; start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
 function quit() { if (net.role) net.leave(); toMenu(); msg(''); }
 
 const ORD = ['st', 'nd', 'rd', 'th', 'th', 'th'];
-function pop(t, k = '') { const p = el('div', { className: k, textContent: t }); $('#pops').append(p); setTimeout(() => p.remove(), 1700); while ($('#pops').children.length > 3) $('#pops').firstChild.remove(); }
+function pop(t, k = '') { const p = el('div', { className: k, textContent: t }); $('#pops').append(p); setTimeout(() => p.remove(), 1700); while ($('#pops').children.length > 3) $('#pops').firstChild.remove(); return p; }
+/** Slow motion only when nobody else is waiting for you. */
+const slowmo = (k, t) => { if (!net.role && state === 'race') { film.slow(k, t); if (!calm) au.sfx('slow'); } };
 function big(t, ms = 900) { const b = $('#big'); b.textContent = t; b.className = ''; void b.offsetWidth; b.className = 'on'; b.style.animationDuration = ms + 'ms'; }
 function horn(c) { if (mine && Math.hypot(c.x - mine.x, c.z - mine.z) < 60) au.horn(c.cfg.body); }
 const EFK = { shock: ['blow', 1.1, .3], emp: ['thunder', .3, 1.2, 1], repair: ['cure', .8, .2, 1], warp: ['light', .8, 0] }; // effect, size, height, follows the car
 const SOUND = { surge: 'surge', missile: 'missile', shield: 'shield', shock: 'shock', oil: 'drop', grapple: 'pad', ghost: 'warp', repair: 'heal', leap: 'pad', emp: 'emp', warp: 'warp', rail: 'shield', titan: 'shock', well: 'emp', blaze: 'surge' };
 function onEmit(k, c, d) {
   if (!mine) return; const me = c === mine, dist = Math.hypot(c.x - mine.x, c.z - mine.z), near = dist < 75, loud = cl(1 - dist / 75, 0, 1), far = cl(1 - dist / 260, 0, 1) ** 1.5, v = views.get(c.id), kick = a => { shake = Math.max(shake, a); };
-  if (k === 'crash') { v?.dent(d.d, d.a); if (near) { fx.debris(c, d.d, Math.min(16, 3 + d.a * .5)); au.sfx('crash', Math.min(1, d.a / 24) * loud); if (d.a > 17) au.sfx('glass'); } if (me) kick(Math.min(.8, d.a / 28)); }
-  else if (k === 'wreck') { fx.boom(c.x, c.y, c.z); efk.play('hit', c.x, c.y + 1, c.z, { s: 1.1 }); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) { kick(1); pop('Wrecked. Rebuilding', 'bad'); } } else if (k === 'boom') { fx.boom(c.x, c.y, c.z); efk.play('hit', c.x, c.y + 1, c.z, { s: 1.1 }); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) kick(.8); }
+  if (k === 'crash') { if (me && d.a > 17 && !c.out) film.ripple(c.x, c.y, c.z, .02, .35); v?.dent(d.d, d.a); if (near) { fx.debris(c, d.d, Math.min(16, 3 + d.a * .5)); au.sfx('crash', Math.min(1, d.a / 24) * loud); if (d.a > 17) au.sfx('glass'); } if (me) kick(Math.min(.8, d.a / 28)); }
+  else if (k === 'wreck') { film.blast(c.x, c.y, c.z, me ? 1 : near ? loud : 0, c); if (me) slowmo(.3, .9); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) { kick(1); pop('Wrecked. Rebuilding', 'bad'); } } else if (k === 'boom') { film.blast(c.x, c.y, c.z, me ? 1 : near ? loud : 0, c); if (far) au.sfx('boom', far); if (!me) kick(far * .55); if (me) kick(.8); }
   else if (k === 'fixed') v?.repair(); else if (k === 'reset') { fx.ring(c.x, c.y, c.z, '#cfe6ff', 4, .4); }
   else if (k === 'land') { v?.land(d.t); if (near && d.t > .5) { fx.puff(c.x, c.y, c.z, DUST[world.id]); au.sfx('land'); } if (me) { kick(Math.min(.5, d.t * .4)); if (d.t > 1) pop(`${d.t.toFixed(1)} s of air`, 'good'); } }
   else if (k === 'pad' && me) { au.sfx('pad'); kick(.12); } else if (k === 'orb') { fx.ring(d.x, d.y + 1, d.z, '#ffb43a', 3, .4); fx.sparks(d.x, d.y + 1, d.z, 16, '#ffb43a', 7); if (me) au.sfx('box'); }
   else if (k === 'pick' && me) { au.sfx('click'); drawSkills(); } else if (k === 'blocked') { fx.ring(c.x, c.y + .4, c.z, '#3fa9ff', 5, .4); if (me) { au.sfx('shield'); pop('Blocked', 'good'); } }
   else if (k === 'slam') { if (near) au.sfx('surge'); } else if (k === 'slammed') { efk.play('hit', (c.x + d.x) / 2, c.y + .8, (c.z + d.z) / 2, { s: .5 }); fx.sparks((c.x + d.x) / 2, c.y + .7, (c.z + d.z) / 2, 40, '#ffc060', 13); if (d === mine) { kick(.45); pop(`Slammed ${c.cfg.name}`, 'good'); } if (me) { kick(.8); pop(`${d.cfg.name} slammed you`, 'bad'); } }
-  else if (k === 'down') { if (me) { pop(`Takedown! ${d.cfg.name} is out. Nitro full`, 'good'); au.sfx('heal'); au.say('Takedown'); } else if (d === mine) pop(`${c.cfg.name} took you down`, 'bad'); }
+  else if (k === 'down') { if (me) { slowmo(.35, .6); pop(`Takedown! ${d.cfg.name} is out. Nitro full`, 'good'); au.sfx('heal'); au.say('Takedown'); } else if (d === mine) pop(`${c.cfg.name} took you down`, 'bad'); }
   else if (k === 'can') { fx.ring(d.x, d.y + .6, d.z, '#ff4a2a', 2.6, .35); if (me) { au.sfx('box'); pop('Petrol: nitro refilled', 'good'); } }
-  else if (k === 'zone') { if (me) { au.sfx('spin'); pop({ ice: 'Black ice!', water: 'Aquaplaning!', sand: 'Deep sand!' }[d], 'bad'); } } else if (k === 'gust') pop('Crosswind!', 'bad'); else if (k === 'zapped') { if (me) { au.sfx('emp'); pop(`Engine cut by ${d.cfg.name}`, 'bad'); } } else if (k === 'slip') { if (me) { au.sfx('spin'); pop('Oil!', 'bad'); } } else if (k === 'warp') { fx.ring(c.x, c.y, c.z, '#b98cff', 7, .5); fx.sparks(c.x, c.y + 1, c.z, 30, '#b98cff', 12); }
-  else if (k === 'skill') { const s = SKILLS[d.k]; if (near) au.sfx(SOUND[d.k]); fx.ring(c.x, c.y, c.z, s.c, d.k === 'shock' ? 26 : 5, d.k === 'shock' ? .7 : .45); if (d.k === 'shock') { fx.puff(c.x, c.y, c.z, DUST[world.id], 30); if (dist < 30) kick(.5); } if (d.k === 'repair') v?.repair(); const e = EFK[d.k]; if (e && dist < 120) efk.play(e[0], c.x, c.y + e[2], c.z, { s: e[1], car: e[3] && c, y: e[2] }); if (me) { drawSkills(); pop(d.sig ? c.st.abn : s.n, 'good'); } }
+  else if (k === 'zone') { if (me) { au.sfx('spin'); pop({ ice: 'Black ice!', water: 'Aquaplaning!', sand: 'Deep sand!' }[d], 'bad'); } } else if (k === 'gust') pop('Crosswind!', 'bad'); else if (k === 'zapped') { if (near) film.bolt(c.x, c.loc.y, c.z, '#7fe4ff'); if (me) { au.sfx('emp'); pop(`Engine cut by ${d.cfg.name}`, 'bad'); } } else if (k === 'slip') { if (me) { au.sfx('spin'); pop('Oil!', 'bad'); } } else if (k === 'warp') fx.sparks(c.x, c.y + 1, c.z, 30, '#b98cff', 12);
+  else if (k === 'skill') { const s = SKILLS[d.k]; if (near) au.sfx(SOUND[d.k]); if (dist < 160) film.skill(c, d.k, s.c, me, d.sig); if (me) { au.sfx('power'); kick(d.k === 'titan' ? .7 : d.sig ? .4 : .22); fov += d.sig ? 9 : 5; } fx.ring(c.x, c.y, c.z, s.c, d.k === 'shock' ? 26 : 5, d.k === 'shock' ? .7 : .45); if (d.k === 'shock') { fx.puff(c.x, c.y, c.z, DUST[world.id], 30); if (dist < 30) kick(.5); } if (d.k === 'repair') v?.repair(); const e = EFK[d.k]; if (e && dist < 120) efk.play(e[0], c.x, c.y + e[2], c.z, { s: e[1], car: e[3] && c, y: e[2] }); if (me) { drawSkills(); const e = pop(d.sig ? c.st.abn : s.n, d.sig ? 'sig' : 'good'); e.style.setProperty('--c', s.c); } }
   else if (k === 'finish') { fx.confetti(c.x, c.y + 3, c.z, me ? 260 : 60); if (me) { const r = race.rank().indexOf(c); big(r ? `${r + 1}${ORD[r]} place` : 'Winner', 2600); au.sfx('win'); au.say(r === 0 ? 'You win!' : r < 3 ? 'On the podium' : 'Race finished'); resultsAt = clock + 2.8; $('#offer').hidden = true; } }
 }
 function tag(name, bot) { const c = document.createElement('canvas'); c.width = 512; c.height = 80; const x = c.getContext('2d'); x.font = '600 50px "Barlow Condensed"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = '#000'; x.shadowBlur = 9; x.fillStyle = bot ? '#f0eee8' : '#ffcf5a'; for (let i = 0; i < 2; i++) x.fillText(name, 256, 42, 480); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, transparent: true, depthWrite: false, fog: false, color: new THREE.Color('#fff').multiplyScalar(world.night ? 1 : 1.6) })); s.renderOrder = 7; return s; }
@@ -208,11 +211,15 @@ function results() {
 }
 
 /* ---------- cameras ---------- */
-let camV = 0, camA = 0;
+let camV = 0, camA = 0, camR = 0, pace = 1, wasHot = false, wasOut = false; const film = createDrama(scene, fx, rim);
 function chase(dt, snap) {
-  const c = mine, p = c.vis, T = world.track, v = speed(c), hot = c.boosting, dir = v > 6 && !c.out ? Math.atan2(c.vx, c.vz) : c.h, want = c.h + angDiff(dir, c.h) * (Math.abs(angDiff(dir, c.h)) < 1.6 ? .55 : 0); camYaw += angDiff(want, camYaw) * (snap ? 1 : 1 - Math.exp(-6 * dt)); const pull = snap ? 0 : cl((v - camV) / Math.max(dt, .001), -20, 14); camV = v; camA = snap ? 0 : camA + (pull - camA) * (1 - Math.exp(-5 * dt)); /* the car pulls away under power, comes back under braking */ const sx = Math.sin(camYaw), cz = Math.cos(camYaw), sz = c.titan > 0 ? 1.3 : 1, back = (5.7 + camA * .035 + v * .012 + (hot ? .5 : 0)) * sz;
-  const at = T.locate(p.x - sx * back, p.z - cz * back, c.loc.i), roof = T.inTunnel(at.i) ? at.y + 5.6 : 1e9, y = Math.min(roof, Math.max(p.y + 1.95 * sz, at.y + 1.15)); camP.x = p.x - sx * back; camP.z = p.z - cz * back; camP.y = snap ? y : camP.y + (y - camP.y) * (1 - Math.exp(-13 * dt)); camL.set(p.x + sx * 6, p.y + 1.05 + c.loc.slope * 4.5, p.z + cz * 6);
-  fov += ((cam.aspect < 1 ? 78 : 62) + (v / 75) ** 1.5 * 19 + (hot ? 12 : 0) - fov) * (snap ? 1 : 1 - Math.exp(-4 * dt)); shake *= Math.exp(-6 * dt); const s = shake * .5 + (hot ? .022 : 0) + (v / 75) ** 2 * .012 + (c.off ? .02 : 0), j = () => (Math.random() - .5) * s; cam.position.set(camP.x + j(), camP.y + j(), camP.z + j()); cam.fov = fov; cam.lookAt(camL);
+  const c = mine, p = c.vis, T = world.track, v = speed(c), hot = c.boosting, dir = v > 6 && !c.out ? Math.atan2(c.vx, c.vz) : c.h, want = c.h + angDiff(dir, c.h) * (Math.abs(angDiff(dir, c.h)) < 1.6 ? .55 : 0); const yaw0 = camYaw; camYaw += angDiff(want, camYaw) * (snap ? 1 : 1 - Math.exp(-6 * dt)); const pull = snap ? 0 : cl((v - camV) / Math.max(dt, .001), -20, 14); camV = v; camA = snap ? 0 : camA + (pull - camA) * (1 - Math.exp(-5 * dt)); /* the car pulls away under power, comes back under braking */ const sx = Math.sin(camYaw), cz = Math.cos(camYaw), sz = c.titan > 0 ? 1.3 : 1, back = (5.7 + camA * .035 + v * .012 + (hot ? .5 : 0)) * sz;
+  const at = T.locate(p.x - sx * back, p.z - cz * back, c.loc.i), roof = T.inTunnel(at.i) ? at.y + 5.6 : 1e9, y = Math.min(roof, Math.max(p.y + (1.95 - cl((v - 25) / 55, 0, 1) * .6 - (hot ? .15 : 0)) * sz, at.y + 1.15)); camP.x = p.x - sx * back; camP.z = p.z - cz * back; camP.y = snap ? y : camP.y + (y - camP.y) * (1 - Math.exp(-13 * dt)); camL.set(p.x + sx * 6, p.y + 1.05 + c.loc.slope * 4.5, p.z + cz * 6);
+  fov += ((cam.aspect < 1 ? 78 : 62) + (v / 75) ** 1.3 * 23 + (hot ? 12 : 0) - fov) * (snap ? 1 : 1 - Math.exp(-4 * dt)); shake *= Math.exp(-6 * dt); const s = calm ? 0 : shake * .42 + (hot ? .02 : 0) + (v / 75) ** 2 * .016 + (c.off ? .02 : 0), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * (1 - Math.exp(-4 * dt)); cam.position.set(camP.x + j(47), camP.y + j(61), camP.z + j(53)); cam.fov = fov; cam.lookAt(camL); cam.rotateZ(camR + j(39) * .12); // leans into corners
+}
+/** Your own wreck, filmed from low by the roadside while the car is rebuilt. */
+function wreckCam() {
+  const T = world.track, p = mine.vis, k = 2.6 - mine.out, a = mine.id * 2 + mine.loc.h + 2.5 + k * .34, r = 7.5 - k * .5, q = T.locate(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, mine.loc.i), s = T.at(q.s, cl(q.lat, 1.5 - T.wall, T.wall - 1.5)), n = f => calm ? 0 : Math.sin(clock * f) * shake * .12; cam.fov = 46; cam.position.set(s.x + n(41), s.y + 1.1 + k * .35 + n(57), s.z + n(49)); cam.lookAt(p.x, p.y + .9, p.z);
 }
 function orbitCam(x, y, z, a, r, h, look = .7) { cam.position.set(x + Math.sin(a) * r, y + h, z + Math.cos(a) * r); cam.lookAt(x, y + look, z); }
 function cine(t) { // 0..6.2 s before the countdown: arena, a corner, the grid
@@ -253,13 +260,14 @@ function step(dt, raw) {
     const wide = innerWidth > 900 && !(coarse && innerHeight <= 500), lit = (l, a, r, h, k) => { l.position.set(start0.x + Math.sin(a) * r, start0.y + h, start0.z + Math.cos(a) * r); l.target.position.set(start0.x, start0.y + .5, start0.z); l.intensity = k; }; lit(beam, orbit + .9, 8, 5, world.night ? 60 : 34); lit(rim, orbit - 1.9, 7, 4, world.night ? 46 : 26);
     cam.fov = wide ? 34 : 52; orbitCam(start0.x, start0.y, start0.z, orbit, 8.6 * (1 + zoom) * Math.max(1, cfg.l, cfg.h * .9), 1.15 + zoom, .72); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * .022, innerHeight * .07, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .24, innerWidth, innerHeight); world.update(clock, cam, start0);
   } else {
-    if (!race) return; rim.intensity = 0; simulate(dt); if (!race) return; draw(dt); const cinema = pre > 3; document.body.classList.toggle('cine', cinema || !!mine.finish);
+    if (!race) return; pace = film.pace(raw < .2 ? raw : dt, pace); dt *= pace; simulate(dt); if (!race) return; draw(dt); const cinema = pre > 3; document.body.classList.toggle('cine', cinema || !!mine.finish || mine.out > 0); const hotNow = mine.boosting && !mine.out; if (hotNow && !wasHot && race.live) { film.ignite(mine); fov += 6; } wasHot = hotNow;
     if (cinema) cine(9.2 - pre); else if (mine.finish) { orbitCam(mine.vis.x, mine.vis.y, mine.vis.z, mine.h + 2.6 + (race.t - mine.finish) * .22, 7.6, 1.9); cam.fov = 50; if (Math.random() < dt * 1.6) fx.firework(mine.x + (Math.random() - .5) * 160, mine.y + 55 + Math.random() * 40, mine.z + 40 + Math.random() * 110); }
-    else { chase(dt, pre > 2.95); rushT = mine.boosting ? 1 : cl((speed(mine) - 42) / 80, 0, .45); }
+    else if (mine.out > 0) { wreckCam(); shake *= Math.exp(-4 * dt); wasOut = true; }
+    else { chase(dt, pre > 2.95 || wasOut); wasOut = false; rushT = mine.boosting ? 1 : cl((speed(mine) - 22) / 62, 0, 1) ** 1.3 * .7; }
     world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } sound(dt, cinema);
   }
   if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = odd = !odd; } // every other frame is plenty
-  cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null);
+  cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
   // Trade resolution for smoothness when the machine can't keep up.
   // The look (effects) is settled while the start camera flies round and remembered; once racing, only the sharpness may drop, in small steps.
   if (state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === 40) { const ms = acc / 34 * 1000; frames = acc = 0; if (tune(ms, pre > 0)) { post.eco = fit.eco; refit = true; store.set('fit3', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
@@ -267,4 +275,4 @@ function step(dt, raw) {
 
 drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame);
 const room = new URLSearchParams(location.search).get('room'); if (room && /^[A-Z0-9]{5}$/i.test(room)) { $('#code').value = room.toUpperCase(); msg('You\'re invited. Pick a car, then press Join.'); }
-if (import.meta.env.DEV) window.__rr = { set orbit(v) { orbit = v; }, get race() { return race; }, get mine() { return mine; }, get state() { return state; }, get pre() { return pre; }, set pre(v) { pre = v; }, step: (dt, n = 1) => { for (let i = 0; i < n; i++) { clock += dt; step(dt, 1); } }, sim: (dt, n) => { for (let i = 0; i < n; i++) simulate(dt); }, busy: v => { busy = v; }, world, net, cam, post, scene, renderer, keys, fx, efk, solo, setArena, change, au, get pr() { return pr; } };
+if (import.meta.env.DEV) window.__rr = { film, onEmit, set orbit(v) { orbit = v; }, get race() { return race; }, get mine() { return mine; }, get state() { return state; }, get pre() { return pre; }, set pre(v) { pre = v; }, step: (dt, n = 1) => { for (let i = 0; i < n; i++) { clock += dt; step(dt, 1); } }, sim: (dt, n) => { for (let i = 0; i < n; i++) simulate(dt); }, busy: v => { busy = v; }, world, net, cam, post, scene, renderer, keys, fx, efk, solo, setArena, change, au, get pr() { return pr; } };

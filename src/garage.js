@@ -79,7 +79,7 @@ export function buildCar(cfg, { lod = false } = {}) {
         if (w.shoe) { w.k = (w.k ?? 0) + dt * v * .55; const s = w.k + w.ph, o = min(1, f * 4); w.sp.rotation.x = -sin(s) * .75 * o; w.sp.position.set(0, max(0, Math.cos(s)) * .28 * o, sin(s) * .38 * o); } else w.sp.rotation.x += c.brakeK > .9 && c.slip > 3 ? 0 : v * (1 + (w.front ? 0 : (c.spun || 0) * 1.5)) * dt / w.r;
       }
       const br = c.braking || c.out > 0; bk += ((br ? 6 : 1.1) - bk) * min(1, dt * 14); mats.tail.emissiveIntensity = bk; if (rear) rear.material.emissiveIntensity = bk * 1.5;
-      const hot = c.boosting || c.nitro || c.bang > t; for (const m of flames) { m.visible = !!hot; m.scale.set(1, 1, .8 + Math.random() * .5); }
+      const hot = c.boosting || c.nitro || c.bang > t; for (const m of flames) { m.visible = !!hot; m.scale.set(1, 1, .8 + Math.random() * .5); if (c.boosting) m.scale.set(1.2, 1.2, 1.5 + Math.random() * .8); }
       const near = !(c.air > .12); sh.visible = near; g.visible = near && glowK > 0; g.material.opacity = glowK; const s = c.shield > 0 ? min(1, c.shield * 2) : 0; bub.visible = s > 0; bub.material.uniforms.uK.value = s; u.uGhost.value = c.ghost > 0 ? 1 : 0; for (const fn of anim) fn(t + c.slot, f);
     },
     dispose() { dead = true; rear?.material.dispose(); for (const o of own) o.traverse(m => { m.geometry?.dispose(); if (m.material?.map && m.material.map !== blob) m.material.map.dispose(); }); for (const m of [...Object.values(mats), accent, glow, fm, fg, bub.material, sh.material, g.material]) m.dispose(); root.removeFromParent(); },

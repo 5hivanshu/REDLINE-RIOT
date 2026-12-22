@@ -41,52 +41,54 @@ export function makePost(renderer, scene, camera, quality) {
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lite ? 0 : [2, 4, 4][quality] })), v3 = () => ({ value: V(1, 1, 1) });
   const bloom = new Glow(new THREE.Vector2(256, 256), .17, .6, 1.2), occ = quality && !lite ? new Occlusion(camera, quality > 1 ? 12 : 8) : null;
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tGlow: { value: null }, uSun: v3(), uRush: { value: 0 }, uAsp: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix4() }, uSunD: v3(), uHaze: v3(), uGlow: v3(), uFog: v3(), uSh: v3(), uHi: v3(), uSat: { value: 1 }, uProj: { value: camera.projectionMatrix }, uT: { value: 0 }, uBox: { value: new THREE.Matrix4() }, uEco: { value: 0 }, uShaft: { value: 0 }, uDof: { value: new THREE.Vector2() } },
+    uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tGlow: { value: null }, uSun: v3(), uRush: { value: 0 }, uTint: { value: new THREE.Color(0, 0, 0) }, uWave: { value: new THREE.Vector4() }, uAsp: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix4() }, uSunD: v3(), uHaze: v3(), uGlow: v3(), uFog: v3(), uSh: v3(), uHi: v3(), uSat: { value: 1 }, uProj: { value: camera.projectionMatrix }, uT: { value: 0 }, uBox: { value: new THREE.Matrix4() }, uEco: { value: 0 }, uShaft: { value: 0 }, uDof: { value: new THREE.Vector2() } },
     vertexShader: VERT,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tAO,tGlow; uniform vec3 uSun,uSunD,uHaze,uGlow,uFog,uSh,uHi; uniform float uRush,uAsp,uSat,uShaft; uniform vec2 uRes,uDof; uniform mat4 uCam,uProj,uBox; uniform float uT,uEco;
+    fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tAO,tGlow; uniform vec3 uSun,uSunD,uHaze,uGlow,uFog,uSh,uHi; uniform float uRush,uAsp,uSat,uShaft; uniform vec3 uTint; uniform vec4 uWave; uniform vec2 uRes,uDof; uniform mat4 uCam,uProj,uBox; uniform float uT,uEco;
       float r(vec2 p){ return fract(52.9829189*fract(dot(floor(p*uRes),vec2(.06711056,.00583715)))); }
       float L(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); } vec3 T(vec2 u){ vec3 c=max(texture2D(tDiffuse,u).rgb,0.); return c/(1.+L(c)); }
       #if FULL
       ${DEPTH} float open(vec2 u){ return step(.99998,texture2D(tDepth,u).x)*step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); }
-      float mine(vec3 v){ vec3 q=(uBox*vec4(v,1.)).xyz; return step(abs(q.x),1.5)*step(abs(q.z),3.1)*step(.07,q.y)*step(q.y,2.6); } float own(vec2 u){ return mine(P(u)); } // is this the player's car?
+      float box(vec3 v,float lo){ vec3 q=(uBox*vec4(v,1.)).xyz; return step(abs(q.x),1.5)*step(abs(q.z),3.1)*step(lo,q.y)*step(q.y,2.6); } float mine(vec3 v){ return box(v,.07); } float own(vec2 u){ return box(P(u),.24); } // is this the player's car?
       #endif
-      void main(){ vec2 d=vUv-.5; float l=length(d*vec2(uAsp,1.)),j=r(vUv); vec4 px=texture2D(tDiffuse,vUv); vec3 c=px.rgb;
-        { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,vUv+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,vUv-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,vUv+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,vUv-vec2(0.,e.y)).rgb; 
+      void main(){ vec2 U=vUv; if(uWave.w!=0.){ vec2 q=(U-uWave.xy)*vec2(uAsp,1.); float wl=length(q),wk=(wl-uWave.z)/.09; U-=q/max(wl,1e-3)/vec2(uAsp,1.)*uWave.w*exp(-wk*wk); } // a blast bends the picture
+        vec2 d=U-.5; float l=length(d*vec2(uAsp,1.)),j=r(U); vec4 px=texture2D(tDiffuse,U); vec3 c=px.rgb;
+        { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,U+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,U-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,U+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,U-vec2(0.,e.y)).rgb; 
           // Smooth jagged edges (bright trim against dark road is what multisampling misses), sharpen everything else.
-          vec2 o=.5/uRes; vec3 A=T(vUv-o),B=T(vUv+vec2(o.x,-o.y)),C=T(vUv+vec2(-o.x,o.y)),E=T(vUv+o); float la=L(A),lb=L(B),lc=L(C),le=L(E),lm=L(c/(1.+L(c))),lo=min(lm,min(min(la,lb),min(lc,le))),hi=max(lm,max(max(la,lb),max(lc,le))),ed=smoothstep(.05,.16,hi-lo);
+          vec2 o=.5/uRes; vec3 A=T(U-o),B=T(U+vec2(o.x,-o.y)),C=T(U+vec2(-o.x,o.y)),E=T(U+o); float la=L(A),lb=L(B),lc=L(C),le=L(E),lm=L(c/(1.+L(c))),lo=min(lm,min(min(la,lb),min(lc,le))),hi=max(lm,max(max(la,lb),max(lc,le))),ed=smoothstep(.05,.16,hi-lo);
           vec3 sh=clamp(c+(c*4.-a-b-s-t)*.24,min(c,min(min(a,b),min(s,t))),max(c,max(max(a,b),max(s,t))));
-          if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; vec3 n=.5*(T(vUv-g/6.)+T(vUv+g/6.)),w=n*.5+.25*(T(vUv-g*.5)+T(vUv+g*.5)); float lw=L(w); if(lw<lo||lw>hi) w=n; w/=max(.02,1.-L(w)); sh=mix(sh,w,ed); }
+          if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; vec3 n=.5*(T(U-g/6.)+T(U+g/6.)),w=n*.5+.25*(T(U-g*.5)+T(U+g*.5)); float lw=L(w); if(lw<lo||lw>hi) w=n; w/=max(.02,1.-L(w)); sh=mix(sh,w,ed); }
           c=sh; }
         #if FULL
-        vec3 p=P(vUv); float ao=1.;
+        vec3 p=P(U); float ao=1.;
         #if !LITE
-        if(uEco<1.5) ao=texture2D(tAO,vUv).r;
+        if(uEco<1.5) ao=texture2D(tAO,U).r;
         if(uDof.y>0.){ // background blur; the subject stays sharp
-          vec2 e=vec2(1.5)/uRes; float nz=min(-p.z,min(min(-P(vUv+vec2(e.x,0.)).z,-P(vUv-vec2(e.x,0.)).z),min(-P(vUv+vec2(0.,e.y)).z,-P(vUv-vec2(0.,e.y)).z))),co=clamp((nz-uDof.x)/nz,0.,1.)*uDof.y; vec3 s=c*.05; float w=.05; for(int i=0;i<20;i++){ float q=sqrt((float(i)+.5)/20.)*co,a=float(i)*2.4+j*1.5; vec2 u=vUv+vec2(cos(a)/uAsp,sin(a))*q; float z=-P(u).z,cq=clamp((z-uDof.x)/z,0.,1.)*uDof.y,k=smoothstep(co*.35,co*.75+1e-6,cq); s+=texture2D(tDiffuse,u).rgb*k; w+=k; } c=s/w; }
+          vec2 e=vec2(1.5)/uRes; float nz=min(-p.z,min(min(-P(U+vec2(e.x,0.)).z,-P(U-vec2(e.x,0.)).z),min(-P(U+vec2(0.,e.y)).z,-P(U-vec2(0.,e.y)).z))),co=clamp((nz-uDof.x)/nz,0.,1.)*uDof.y; vec3 s=c*.05; float w=.05; for(int i=0;i<20;i++){ float q=sqrt((float(i)+.5)/20.)*co,a=float(i)*2.4+j*1.5; vec2 u=U+vec2(cos(a)/uAsp,sin(a))*q; float z=-P(u).z,cq=clamp((z-uDof.x)/z,0.,1.)*uDof.y,k=smoothstep(co*.35,co*.75+1e-6,cq); s+=texture2D(tDiffuse,u).rgb*k; w+=k; } c=s/w; }
         c*=mix(1.,ao,1.-smoothstep(1.5,4.,max(c.r,max(c.g,c.b))));
         // Wet road: follow the mirrored ray through the picture and show what it hits. shortcut: only things already on screen reflect, add a mirrored render if that ever looks wrong.
         float wet=clamp(1.-px.a,0.,1.);
-        if(wet>mix(.03,.45,min(1.,uEco))&&uDof.y<=0.){ vec3 up=vec3(uCam[0].y,uCam[1].y,uCam[2].y),V=normalize(p),wp=(uCam*vec4(p,1.)).xyz; float rg=1.-wet; up=normalize(up+(sin(wp.zxy*vec3(5.1,0.,4.3)+uT*vec3(1.3,0.,1.7))*.006)); vec3 R=reflect(V,up),h; float t=.3,lt=0.,hit=0.; vec2 su=vUv;
+        if(wet>mix(.03,.45,min(1.,uEco))&&uDof.y<=0.){ vec3 up=vec3(uCam[0].y,uCam[1].y,uCam[2].y),V=normalize(p),wp=(uCam*vec4(p,1.)).xyz; float rg=1.-wet; up=normalize(up+(sin(wp.zxy*vec3(5.1,0.,4.3)+uT*vec3(1.3,0.,1.7))*.006)); vec3 R=reflect(V,up),h; float t=.3,lt=0.,hit=0.; vec2 su=U;
           for(int i=0;i<SSR;i++){ if(uEco>1.5) break; h=p+R*t; vec4 q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(su.x<0.||su.x>1.||su.y>1.||h.z>-.3) break; vec3 at=P(su); if(mine(at)>.5) break; float dz=at.z-h.z; /* nothing is seen through the player's own car */ if(dz>.02&&dz<.4+(t-lt)*1.3){ float t0=t; for(int k=0;k<5;k++){ float m=(lt+t)*.5; h=p+R*m; q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(P(su).z>h.z) t=m; else lt=m; } if(abs(P(su).z-h.z)<.2+t*.05&&texture2D(tDiffuse,su).a>.97){ hit=smoothstep(60.,25.,t); break; } t=t0; } lt=t; t*=SSRG; }
           if(hit>0.){ vec3 rc=vec3(0.); float bl=(.003+.05*rg)*min(1.,t*.12); for(int i=0;i<6;i++) rc+=min(texture2D(tDiffuse,su+vec2(0.,(float(i)-2.5+(j-.5)*.4)*bl*.7)).rgb,vec3(1.1)); float F=.06+.94*pow(1.-max(0.,dot(-V,up)),4.),ed=smoothstep(0.,.08,min(su.x,1.-su.x))*smoothstep(1.,.9,su.y); c=mix(c,rc/6.,clamp((F*2.+.05)*wet*1.25,0.,.92)*ed*hit); } }
         #endif
         // Haze that hugs the ground and glows towards the sun.
-        float D=length(p); vec3 rd=mat3(uCam)*(p/D); float sky=step(.99998,texture2D(tDepth,vUv).x); D=mix(D,2600.,sky); float t=clamp(rd.y*uFog.y*D,-6.,60.),f=uFog.x*exp(-max(0.,uCam[3].y-uFog.z)*uFog.y)*D*(abs(t)>1e-3?(1.-exp(-t))/t:1.),sd=max(dot(rd,uSunD),0.); vec3 fc=uHaze+uGlow*(pow(sd,5.)*.42+pow(sd,40.)*.7); c=mix(c,fc,(1.-exp(-f))*mix(1.,.8,sky));
+        float D=length(p); vec3 rd=mat3(uCam)*(p/D); float sky=step(.99998,texture2D(tDepth,U).x); D=mix(D,2600.,sky); float t=clamp(rd.y*uFog.y*D,-6.,60.),f=uFog.x*exp(-max(0.,uCam[3].y-uFog.z)*uFog.y)*D*(abs(t)>1e-3?(1.-exp(-t))/t:1.),sd=max(dot(rd,uSunD),0.); vec3 fc=uHaze+uGlow*(pow(sd,5.)*.42+pow(sd,40.)*.7); c=mix(c,fc,(1.-exp(-f))*mix(1.,.8,sky));
         #endif
-        c+=texture2D(tGlow,vUv).rgb;
-        if(uRush>.01){ float k=uRush*.11*smoothstep(.16,.8,l); vec3 a=vec3(0.); for(int i=0;i<RUSH;i++){ float t=(float(i)+j)/float(RUSH); vec2 su=vUv-d*k*t; vec3 s=texture2D(tDiffuse,su).rgb*mix(vec3(1.2,1.,.8),vec3(.8,1.,1.2),t);
+        c+=texture2D(tGlow,U).rgb;
+        if(uRush>.01){ float k=uRush*.11*smoothstep(.16,.8,l); vec3 a=vec3(0.); for(int i=0;i<RUSH;i++){ float t=(float(i)+j)/float(RUSH); vec2 su=U-d*k*t; vec3 s=texture2D(tDiffuse,su).rgb*mix(vec3(1.2,1.,.8),vec3(.8,1.,1.2),t);
           #if FULL
           s=mix(s,c,own(su));
           #endif
           a+=s; } float bl=smoothstep(.16,.4,l);
           #if FULL
-          bl*=1.-own(vUv); // the world streaks past, your car stays crisp
+          bl*=1.-own(U); // the world streaks past, your car stays crisp
           #endif
           c=mix(c,a/float(RUSH),bl); }
         #if FULL
-        if(uSun.z>.01){ vec2 s=uSun.xy-vUv; float g=0.,o=0.; float ns=uEco>1.5?5.:float(FULL); for(int i=0;i<FULL;i++){ if(float(i)>=ns) break; g+=open(vUv+s*(float(i)+j)/ns*.92); } g/=ns; float sl=length(s*vec2(uAsp,1.)); c+=uGlow*g*g*uShaft*uSun.z*exp(-sl*1.7);
+        if(uSun.z>.01){ vec2 s=uSun.xy-U; float g=0.,o=0.; float ns=uEco>1.5?5.:float(FULL); for(int i=0;i<FULL;i++){ if(float(i)>=ns) break; g+=open(U+s*(float(i)+j)/ns*.92); } g/=ns; float sl=length(s*vec2(uAsp,1.)); c+=uGlow*g*g*uShaft*uSun.z*exp(-sl*1.7);
           for(int i=0;i<4;i++) o+=open(uSun.xy+vec2(cos(float(i)*1.57),sin(float(i)*1.57)*uAsp)*.008); o*=uSun.z*.25*min(1.,uShaft*3.); vec2 q=d*vec2(uAsp,1.),h=(uSun.xy-.5)*vec2(uAsp,1.); float gh=smoothstep(.09,.07,length(q+h*.45))*.05+smoothstep(.045,.03,length(q+h*.8))*.09+smoothstep(.17,.16,length(q+h*1.25))*smoothstep(.12,.16,length(q+h*1.25))*.05; c+=uGlow*o*(exp(-abs(s.y)*130.)*exp(-abs(s.x)*2.6)*.5+gh+exp(-sl*9.)*.5); }
         #endif
+        c+=uTint*(.1+.9*smoothstep(.25,1.,l));
         c*=1.-smoothstep(.45,1.25,l)*.55; c=pow(max(c,0.)*5.5,vec3(1.14))*.1818; float lu=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(lu),c,uSat),0.)*mix(uSh,uHi,smoothstep(.015,.45,lu));
         gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
@@ -100,11 +102,11 @@ export function makePost(renderer, scene, camera, quality) {
   const p = V(), f = V(); let sunVis = 0;
   return {
     /** look = the arena's film settings; focus = distance that stays sharp (0 = no blur) */
-    render(dt, rush, look, focus = 0, car = null) {
+    render(dt, rush, look, focus = 0, car = null, film = null) {
       if (car) { grade.uniforms.uBox.value.copy(car.matrixWorld).invert().multiply(camera.matrixWorld); } else grade.uniforms.uBox.value.makeScale(0, 0, 0);
       camera.getWorldDirection(f); p.copy(camera.position).addScaledVector(SUN, 1000).project(camera); const on = f.dot(SUN);
       const want = !look.night && on > .1 ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(p.x), Math.abs(p.y)) - .9) * 1.4) * Math.min(1, (on - .1) * 2.5) : 0; sunVis += (want - sunVis) * Math.min(1, dt * 8);
-      const u = grade.uniforms; u.uT.value += dt; u.uSun.value.set(p.x * .5 + .5, p.y * .5 + .5, sunVis); u.uSunD.value.copy(SUN); u.uRush.value = rush; u.uAsp.value = camera.aspect; u.tDepth.value = comp.readBuffer.depthTexture; u.uInv.value.copy(camera.projectionMatrixInverse); u.uCam.value.copy(camera.matrixWorld);
+      const u = grade.uniforms; u.uT.value += dt; if (film) { u.uTint.value.copy(film.tint); const w = film.wave; u.uWave.value.w = 0; if (w.t > 0) { f.set(w.x, w.y, w.z).project(camera); const q = 1 - w.t / w.d; if (f.z < 1) u.uWave.value.set(f.x * .5 + .5, f.y * .5 + .5, q * 1.1, w.k * (1 - q)); } } u.uSun.value.set(p.x * .5 + .5, p.y * .5 + .5, sunVis); u.uSunD.value.copy(SUN); u.uRush.value = rush; u.uAsp.value = camera.aspect; u.tDepth.value = comp.readBuffer.depthTexture; u.uInv.value.copy(camera.projectionMatrixInverse); u.uCam.value.copy(camera.matrixWorld);
       const h = u.uHaze.value, k = hazeC.set(look.haze); h.set(k.r, k.g, k.b); u.uGlow.value.set(...look.glow); u.uFog.value.set(...look.air); u.uSh.value.set(...look.sh); u.uHi.value.set(...look.hi); u.uSat.value = look.sat; u.uShaft.value = look.shaft; u.uDof.value.set(focus, focus ? .016 : 0); comp.render(dt);
     },
     comp, bloom, grade, /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (occ) occ.enabled = v < 2; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); const b = lite ? 4 : 2; bloom.setSize(w * pr / b, h * pr / b); },
@@ -118,7 +120,7 @@ export function makeFx(scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 2));
   // Premultiplied blending: alpha 0 adds light (sparks), alpha 1 covers (smoke). ps = size, seed (seed 0 = plain dot)
   const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 } },
-    vertexShader: 'attribute vec4 pc; attribute vec2 ps; varying vec4 vC; varying float vS; uniform float uH; void main(){ vC=pc; vS=ps.y; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.7,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(.4,2.2,-p.z); }',
+    vertexShader: 'attribute vec4 pc; attribute vec2 ps; varying vec4 vC; varying float vS; uniform float uH; void main(){ vC=pc; vS=ps.y; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.7,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(1.4,4.6+min(3.,ps.x),-p.z); }',
     fragmentShader: 'varying vec4 vC; varying float vS; void main(){ vec2 q=gl_PointCoord-.5; float d=length(q)*2.,a=smoothstep(1.,.15,d); if(vS>0.){ float c=cos(vS*9.),s=sin(vS*9.); vec2 r=mat2(c,s,-s,c)*q*7.+vS*20.; float n=sin(r.x+sin(r.y*1.3+vS))*sin(r.y+sin(r.x*1.7))*.5+sin(r.x*2.3+r.y*1.1)*sin(r.y*2.6-r.x)*.25; a*=clamp(.62+n*.6,0.,1.); } gl_FragColor=vec4(vC.rgb*a,vC.a*a); }' }));
   pts.frustumCulled = false; pts.renderOrder = 6; scene.add(pts);
   const c = new THREE.Color(), rnd = Math.random, R = (a = 1) => (rnd() - .5) * 2 * a, rot = (q, x, y, z) => { const a = 2 * (q.y * z - q.z * y), b = 2 * (q.z * x - q.x * z), d = 2 * (q.x * y - q.y * x); return [x + q.w * a + q.y * d - q.z * b, y + q.w * b + q.z * a - q.x * d, z + q.w * d + q.x * b - q.y * a]; };
@@ -141,7 +143,7 @@ export function makeFx(scene) {
     dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
   }
   // Expanding rings for shockwaves, landings and skills
-  const ringG = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), rings = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(ringG, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, ...LIGHT, uniforms: { uC: { value: new THREE.Color() }, uK: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; uniform vec3 uC; uniform float uK; void main(){ float d=length(u); float r=pow(smoothstep(.7,.97,d),3.)*smoothstep(1.,.97,d); gl_FragColor=vec4(uC*r*uK*1.5,1.); }' })); m.visible = false; m.renderOrder = 5; scene.add(m); return { m, t: 0, d: 1, r: 1 }; }); let rh = 0;
+  const ringG = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), rings = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(ringG, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, ...LIGHT, uniforms: { uC: { value: new THREE.Color() }, uK: { value: 0 } }, vertexShader: 'varying vec2 u; varying float z; void main(){ u=position.xz; vec4 p=modelViewMatrix*vec4(position,1.); z=-p.z; gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 u; varying float z; uniform vec3 uC; uniform float uK; void main(){ float d=length(u); float r=pow(smoothstep(.7,.97,d),3.)*smoothstep(1.,.97,d); gl_FragColor=vec4(uC*r*uK*1.5*smoothstep(2.5,8.,z),1.); }' })); m.visible = false; m.renderOrder = 5; scene.add(m); return { m, t: 0, d: 1, r: 1 }; }); let rh = 0;
   const ring = (x, y, z, color, r = 8, d = .6, inward) => { const e = rings[rh++ % rings.length]; Object.assign(e, { t: d, d, r, inward }); e.m.position.set(x, y + .3, z); e.m.material.uniforms.uC.value.set(color); e.m.visible = true; };
   // Pickup orbs, missiles, oil, grapple lines
   const D = new THREE.Object3D(), mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
@@ -151,7 +153,7 @@ export function makeFx(scene) {
   const lp = new Float32Array(36), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: new THREE.Color('#5fe08a').multiplyScalar(4) })); line.frustumCulled = false; scene.add(line);
   const put = (m, i, x, y, z, s, rx = 0, ry = 0, rz = 0) => { D.position.set(x, y, z); D.rotation.set(rx, ry, rz); D.scale.setScalar(s); D.updateMatrix(); m.setMatrixAt(i, D.matrix); }, done = (m, n) => { m.count = n; m.instanceMatrix.needsUpdate = true; };
   const api = {
-    Trail, ring, night(v) { dim = v ? .16 : 1; },
+    Trail, ring, spawn, night(v) { dim = v ? .16 : 1; },
     items(race, t, dt) {
       let n = 0; if (race) for (const b of race.orbs) if (!b.off) { const y = b.y + 1.05 + Math.sin(t * 2 + b.s) * .1; put(orb, n, b.x, y, b.z, 1, 0, t * 1.5 + b.s, 0); put(hoop, n * 2, b.x, y, b.z, 1, t * 1.1 + b.s, t * .7, 0); put(hoop, n * 2 + 1, b.x, y, b.z, .8, 1.5 - t * .9, t + b.s, .6); if (++n > 63) break; } done(orb, n); done(hoop, n * 2);
       n = 0; if (race) for (const b of race.cans) if (!b.off && n < 24) { put(can, n, b.x, b.y + .85 + Math.sin(t * 2 + b.s) * .08, b.z, 1.25, 0, t * 1.4 + b.s, 0); put(band, n, b.x, b.y + .85 + Math.sin(t * 2 + b.s) * .08, b.z, 1.25, 0, t * 1.4 + b.s, 0); n++; } done(can, n); done(band, n);
@@ -167,13 +169,14 @@ export function makeFx(scene) {
       if (car.hp < 40 && hit(26)) { const p = at(car, R(.3), .8, 1.2); spawn(...p, car.vx * .5 + R(.5), 1.6, car.vz * .5 + R(.5), { life: 1.2, s: .5, grow: 2.6, c: car.hp < 18 ? '#1b1a1a' : '#8c8c8c', a: .5, k: .7, drag: .8 }); if (car.hp < 18) spawn(...p, car.vx * .8, 1.6, car.vz * .8, { life: .35, s: .8, grow: -.8, c: '#ff7a20', k: 3, fl: 1 }); }
       if (car.emp > 0 && hit(30)) { const p = at(car, R(.9), .4 + rnd() * .7, R(2)); spawn(...p, car.vx + R(3), R(3), car.vz + R(3), { life: .14, s: .35, c: '#5fd8ff', k: 7 }); }
       if (car.rail > 0 && gnd && hit(60)) { const p = at(car, rnd() < .5 ? .85 : -.85, .08, -1.4); spawn(...p, car.vx * .6, .4, car.vz * .6, { life: .3, s: .2, c: '#bfe4ff', k: 6 }); }
+      if (car.boosting && !car.out) { if (hit(45)) { const p = at(car, rnd() < .5 ? .4 : -.4, .4, -2.4); spawn(...p, car.vx * .55 + R(1.5), R(1) + .6, car.vz * .55 + R(1.5), { life: .25 + rnd() * .3, s: .1, c: rnd() < .4 ? '#9fd4ff' : '#ff9a3a', k: 8, fl: 1 }); } if (hit(26)) { const p = at(car, R(.4), .4, -2.6); spawn(...p, car.vx * .8, R(.4), car.vz * .8, { life: .16, s: .9, grow: -.5, c: '#ff7a2a', k: 1.6, fl: 1 }); } }
       if (car.well > 0 && hit(5)) ring(car.vis.x, car.vis.y, car.vis.z, '#8a5cff', 26, .8, true);
     },
     sparks(x, y, z, n = 14, col = '#ffb347', v = 9) { for (let i = 0; i < n; i++) spawn(x, y, z, R(v), rnd() * v * .8, R(v), { life: .25 + rnd() * .5, s: .07 + rnd() * .07, c: col, k: 9, g: 22, drag: .5 }); },
     debris(car, d, n) { const p = at(car, d[0] * 1.1, .5 + d[1] * .3, d[2] * 2.1), w = rot(car.vis.q, d[0], 0, d[2]); for (let i = 0; i < n; i++) spawn(...p, car.vx * .5 + w[0] * 3 + R(5), 2 + rnd() * 5, car.vz * .5 + w[2] * 3 + R(5), { life: 1 + rnd(), s: .1 + rnd() * .12, c: ['#1a1b1d', car.cfg.paint, '#9aa0a6'][i % 3], a: 1, k: .8, g: 17, drag: .2 }); api.sparks(...p, n * 2, '#ffb347', 6 + n * .3); },
     boom(x, y, z) { // white flash, rolling fireball, burning scraps, then a tall column of smoke
       for (let i = 0; i < 3; i++) spawn(x, y + 1.2, z, 0, 0, 0, { life: .1 + i * .05, s: 9 - i * 2, c: '#ffd9a0', k: 1.5 - i * .4 });
-      for (let i = 0; i < 34; i++) spawn(x + R(1.2), y + .6 + rnd(), z + R(1.2), R(11), 2 + rnd() * 10, R(11), { life: .4 + rnd() * .55, s: 1.5, grow: 2.6, c: ['#ff4a08', '#ff8a20', '#e83a06'][i % 3], k: 1.7, drag: 2.8, fl: 1, n: 1 });
+      for (let i = 0; i < 34; i++) spawn(x + R(1.2), y + .6 + rnd(), z + R(1.2), R(11), 2 + rnd() * 10, R(11), { life: .5 + rnd() * .7, s: 2, grow: 4, c: ['#ff4a08', '#ff8a20', '#e83a06'][i % 3], k: 1.7, drag: 2.8, fl: 1, n: 1 });
       for (let i = 0; i < 22; i++) spawn(x + R(1.4), y + 1, z + R(1.4), R(4), 3 + rnd() * 7, R(4), { life: 2 + rnd() * 1.8, s: 1.6, grow: 4.5, c: i % 3 ? '#1d1b1a' : '#4a2a1a', a: .6, k: .7, drag: 1.1 });
       for (let i = 0; i < 16; i++) spawn(x, y + 1, z, R(13), 6 + rnd() * 11, R(13), { life: 1 + rnd(), s: .13, c: '#ff8a2a', k: 4, g: 15, drag: .3, fl: 1 });
       api.sparks(x, y + 1, z, 60, '#ffc060', 19); api.puff(x, y, z, '#6a5f55', 20); ring(x, y, z, '#ff8a3a', 17, .5); ring(x, y + .2, z, '#fff0d8', 9, .28); },
