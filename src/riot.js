@@ -15,7 +15,7 @@ export function createRiot(race) {
     end,
     /** Add energy for a deed. Only the player's own machine does this; friends get the number in the packets. */
     gain(c, n, kind = '', foe = null) {
-      if (!c.local || !alive(c) || c.riot > 0 || c.riotCd > 0 || c.energy >= RIOT.max || !(n > 0) || !Number.isFinite(c.x + c.vx) || kind && !fresh(c, kind, foe)) return 0; const was = c.energy; c.energy = min(RIOT.max, was + n); level(c); if (kind) emit('energy', c, { kind, n: c.energy - was }); return c.energy - was;
+      if (!race.rules.riot || !c.local || !alive(c) || c.riot > 0 || c.riotCd > 0 || c.energy >= RIOT.max || !(n > 0) || !Number.isFinite(c.x + c.vx) || kind && !fresh(c, kind, foe)) return 0; const was = c.energy; c.energy = min(RIOT.max, was + n); level(c); if (kind) emit('energy', c, { kind, n: c.energy - was }); return c.energy - was;
     },
     /** A skill chain was banked. */
     chain(c, pts) { c.stat.chain = max(c.stat.chain, pts); return pts > 600 ? R.gain(c, min(RIOT.chainMax, pts * RIOT.chain), 'chain') : 0; },
@@ -38,8 +38,8 @@ export function createRiot(race) {
         const lap = floor(c.prog / T.L); if (lap > (c.lapN ?? 0)) { const t = race.t - c.lapAt; s.best = s.best ? min(s.best, t) : t; c.lapN = lap; c.lapAt = race.t; }
         if (c.scare > 0 && (c.scare -= dt) <= 0 && c.hp < 45) emit('escaped', c);
         if (c.riot > 0) { R.act(c, dt); continue; } if (!c.local) continue;
-        const on = v ? (c.vx * c.loc.tx + c.vz * c.loc.tz) / v : 0; // only driving along the lap earns anything: no circles on the spot
-        if (on > .5 && !c.off) { if (c.drifting && v > 14 && c.slip > 2.4) R.gain(c, RIOT.drift * dt); if (v > c.top * RIOT.fast) R.gain(c, RIOT.speed * dt); }
+        const on = T.open ? c.vx * sin(c.h) + c.vz * cos(c.h) > 6 ? 1 : 0 : v ? (c.vx * c.loc.tx + c.vz * c.loc.tz) / v : 0; // only driving along the lap earns anything: no circles on the spot
+        if (on > .5 && !c.off) { if (c.drifting && v > 14 && c.slip > 2.4) R.gain(c, RIOT.drift * dt); if (v > c.top * (T.def.vmax || 1) * RIOT.fast) R.gain(c, RIOT.speed * dt); }
         for (const o of race.cars) if (o !== c) {
           const gap = T.wrap(o.s - c.s), was = c.gaps.get(o.id); c.gaps.set(o.id, gap); if (!(was > 0 && was < 12 && gap <= 0 && gap > -12) || o.out || o.finish || on < .5 || v < 12 || v - speed(o) < 1.5 || c.hitCd > 0 || c.ghost > 0 || race.t < 4) continue;
           const side = abs(o.loc.lat - c.loc.lat), close = side < 3.2 && v - speed(o) > 4; if (close) { if (R.gain(c, RIOT.miss, 'miss', o)) s.misses++; } else if (o.prog <= c.prog + 1 && speed(o) > 8) { if (R.gain(c, RIOT.pass, 'pass', o)) s.passes++; } // a parked or lapped car is not an overtake
@@ -54,9 +54,9 @@ export function createRiot(race) {
       if (c.fires > 0) c.fires -= dt;
     },
     beat(c, b) {
-      const near = r => race.cars.filter(o => o !== c && !o.out && !o.finish && abs(o.y - c.y) < 6 && hypot(o.x - c.x, o.z - c.z) < r); emit('beat', c, b);
+      const near = r => race.cars.filter(o => o !== c && !o.out && !o.finish && !race.mates(c, o) && abs(o.y - c.y) < 6 && hypot(o.x - c.x, o.z - c.z) < r); emit('beat', c, b);
       if (b.do === 'boost') c.boost = max(c.boost, b.t); else if (b.do === 'phase') c.ghost = max(c.ghost, b.t); else if (b.do === 'fire') { c.blaze = max(c.blaze, b.t); c.fires = b.t + 5; }
-      else if (b.do === 'puddle') { const p = T.at(c.s - 7, c.loc.lat); race.hazard({ k: 'oil', own: c.id, x: p.x, y: p.y, z: p.z, r: 2.6, life: 9, riot: 1 }); }
+      else if (b.do === 'puddle') { const p = race.spot(c, -7); race.hazard({ k: 'oil', own: c.id, x: p.x, y: p.y, z: p.z, r: 2.6, life: 9, riot: 1 }); }
       else if (b.do === 'pulse') { for (const o of near(b.r)) if (!(o.numb > 0) && !race.blocked(o)) { o.emp = max(o.emp, b.t); o.numb = 4; race.blame(o, c.id, 'pulse'); emit('zapped', o, c); } } // the same rival is safe from the next pulse
       else for (const o of near(b.r)) { const X = o.x - c.x, Z = o.z - c.z, d = hypot(X, Z) || 1, p = b.p * (1 - .5 * d / b.r); race.strike(o, X / d * p, 1.5, Z / d * p, b.dmg, c.id, b.do); }
     },
@@ -72,10 +72,11 @@ export function createRiot(race) {
     /** A destruction, own or a friend's. Counted once per life; every machine works out the same rewards from it. */
     down(e) {
       const c = race.get(e.id); if (!c || !int(e.n) || e.n <= c.stat.deaths || e.n > c.stat.deaths + 50) return; c.stat.deaths = e.n; end(c, 'destroyed'); c.energy = 0; level(c); c.foes.clear(); c.scare = 0; const a = race.get(e.by), as = Array.isArray(e.as) ? [...new Set(e.as)] : [];
-      for (const id of as) { const o = race.get(id); if (o && o !== c && o !== a) { o.stat.assists++; o.stat.points += POINTS.assist; emit('assist', o, c); } }
+      for (const id of as) { const o = race.get(id); if (o && o !== c && o !== a) { o.stat.assists++; o.stat.points += POINTS.assist; emit('assist', o, c, { pts: POINTS.assist }); } }
+      race.mode?.wreck(c, a && a !== c ? a : null);
       if (!a || a === c) return emit('lost', c, { how: 'crash' }); const s = a.stat, rev = a.nemesis?.id === c.id && race.t < a.nemesis.t; if (rev) a.nemesis = null; c.nemesis = { id: a.id, t: race.t + RIOT.grudge };
       a.streak = race.t - a.streakT < RIOT.streak ? a.streak + 1 : 1; a.streakT = race.t; const last = !a.finish && race.laps * T.L - a.prog < 260, pts = POINTS.down + (rev ? POINTS.revenge : 0) + (a.streak === 2 ? POINTS.double : a.streak > 2 ? POINTS.triple : 0) + (e.shut ? POINTS.shutdown : 0);
-      s.downs++; s.points += pts; s.revenge += rev; s.shutdowns += e.shut ? 1 : 0; s.doubles += a.streak === 2; s.triples += a.streak > 2; if (a.local && !a.out) { a.tank = 1; a.hp = min(100, a.hp + 30); } // attackers get their nitro and some health back
+      s.downs++; s.points += pts; s.revenge += rev; s.shutdowns += e.shut ? 1 : 0; s.doubles += a.streak === 2; s.triples += a.streak > 2; if (a.local && !a.out) { a.tank = 1; race.heal(a, 30); } // attackers get their nitro and some health back
       R.gain(a, RIOT.down + (rev ? RIOT.revenge : 0), 'down'); emit('down', a, c, { how: String(e.how).slice(0, 8), rev, streak: a.streak, shut: !!e.shut, last, pts });
     },
     /** A friend left: their car keeps energy and state, the bots go on with it. */

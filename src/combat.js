@@ -40,7 +40,7 @@ export function createCombat(o) {
         if (mine) { if (m !== 'Takedown') hud.say([`${m} +${info.pts}`], 'me', 5); if (shown) { o.pop(`${m}! ${d.cfg.name} is out`, 'good'); snd.play(info.rev ? 'revenge' : 'takedown'); o.slowmo(.35, .6); } } else if (d === me && shown) o.pop(`${c.cfg.name} took you down`, 'bad');
         tape.mark(mine && info.rev ? `Revenge on ${d.cfg.name}` : `${c.cfg.name} takes out ${d.cfg.name}`, (mine ? 100 : d === me ? 70 : 45) + (info.rev ? 40 : 0) + (info.shut ? 30 : 0) + (info.streak > 1 ? 25 : 0) + (info.last ? 30 : 0) + (c.riot > 0 ? 20 : 0), c, d); return true;
       } else if (k === 'lost') { hud.say([{ n: c.cfg.name }, ' crashed out'], mine ? 'bad' : '', 1); tape.mark(`${c.cfg.name} crashes out`, mine ? 60 : 30, c); }
-      else if (k === 'assist') { if (mine) hud.say(['Assist +300'], 'me', 3); } else if (k === 'perfect') { if (mine && shown) o.pop('Perfect slam', 'good'); } else if (k === 'escaped') { if (mine && shown) o.pop('Escaped destruction', 'good'); }
+      else if (k === 'assist') { if (mine) hud.say([`Assist +${info.pts}`], 'me', 3); } else if (k === 'perfect') { if (mine && shown) o.pop('Perfect slam', 'good'); } else if (k === 'escaped') { if (mine && shown) o.pop('Escaped destruction', 'good'); }
       else if (k === 'finish') { if (mine) { done = true; const near = race.cars.filter(x => x !== c && x.finish && Math.abs(x.finish - c.finish) < .7)[0]; tape.mark(near ? 'Photo finish' : 'Across the line', near ? 130 : 35, c, near); } }
       return false;
     },
