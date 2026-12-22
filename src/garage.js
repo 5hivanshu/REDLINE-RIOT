@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import meta from './carmeta.json';
 import { buildRear } from './rear.js';
+import { lite } from './tier.js';
 import { CARS } from './roster.js';
 import { MEME0 } from './cfg.js';
 import { LIGHT, SHADE, carUniforms, dress, paint, time } from './paint.js';
@@ -51,7 +52,7 @@ export function buildCar(cfg, { lod = false } = {}) {
     light: dress(new THREE.MeshStandardMaterial({ color: '#dfe6ee', roughness: .1, metalness: .2, emissive: '#eef4ff', emissiveIntensity: .7 }), u), tail: dress(new THREE.MeshStandardMaterial({ color: '#3a0508', roughness: .15, emissive: '#ff1a14', emissiveIntensity: .8 }), u),
     metal: dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .95, roughness: .3 }), u), misc: dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), u),
     rim: new THREE.MeshPhysicalMaterial({ color: cfg.rim, metalness: .85, roughness: .24, clearcoat: .6 }), tyre: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }), red: new THREE.MeshStandardMaterial({ color: '#5a0a0c', emissive: '#ff1a14', emissiveIntensity: .8 }),
-  }; for (const [k, m] of Object.entries(mats)) { if (!meme) m.side = 2; if (k !== 'misc' && k !== 'tyre') { m.envMap = carEnv; m.envMapIntensity = envK; } else m.envMapIntensity = .25; }
+  }; for (const [k, m] of Object.entries(mats)) { if (!meme) m.side = 2; if (lite && lod && m.isMeshPhysicalMaterial) m.clearcoat = 0; if (k !== 'misc' && k !== 'tyre') { m.envMap = carEnv; m.envMapIntensity = envK; } else m.envMapIntensity = .25; }
   const mesh = (g, m, to) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; to.add(x); return x; };
   const addWheel = (x, y, z, r, parts, i) => { const piv = new THREE.Group(), sp = new THREE.Group(); piv.position.set(x, y, z); piv.add(sp); root.add(piv); let shoe = false; if (cfg.wheels || !parts) { const w = buildWheel(cfg.wheels, accent); w.scale.setScalar(r / .5); if (x < 0 && !w.shoe) w.scale.x *= -1; shoe = w.shoe; sp.add(w); own.push(w); } else for (const [g, role] of parts) mesh(g, role === 'metal' ? mats.rim : role === 'misc' ? mats.tyre : mats[role], sp); wheels.push({ piv, sp, r, y, shoe, front: z > 0, i, ph: [0, PI, PI, 0][i] }); };
   if (meme) { const m = buildMeme(cfg, u); body.add(m); own.push(m); anim.push(...m.anim); for (let i = 0; i < 4; i++) addWheel((i % 2 ? -.98 : .98) * cfg.w, .5, (i < 2 ? 1.45 : -1.45) * cfg.l, .5, null, i); crown(m.crown); root.visible = true; }

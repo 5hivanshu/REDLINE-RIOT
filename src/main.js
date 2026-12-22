@@ -1,3 +1,4 @@
+import { coarse, lite } from './tier.js';
 import { makeTuner } from './fit.js';
 import { wheelArt } from './wheels.js';
 import * as THREE from 'three';
@@ -22,7 +23,7 @@ import * as au from './audio.js';
 const $ = s => document.querySelector(s), el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: settings just don't persist */ } } };
 const pick = a => a[Math.floor(Math.random() * a.length)], V = (...a) => new THREE.Vector3(...a), cl = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), base = import.meta.env.BASE_URL;
-const coarse = matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('coarse', coarse);
+document.body.classList.toggle('coarse', coarse);
 const veil = (on, t) => { if (t) $('#loadt').textContent = t; $('#load').classList.toggle('off', !on); }, breathe = () => new Promise(r => setTimeout(r, 40)), stop = (h, p) => { $('#load').replaceChildren(el('b', { textContent: h }), el('p', { textContent: p })); };
 
 /* ---------- boot ---------- */
@@ -35,10 +36,10 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .3, 90
 const beam = new THREE.SpotLight('#fff1d8', 0, 75, .5, .65, 1.1); const rim = new THREE.SpotLight('#a9c8ff', 0, 40, .7, .8, 1.4); scene.add(beam, beam.target, rim, rim.target); // the player's headlights; in the garage both light the car
 let cfg = sanitize(store.get('car3', { ...stock(CARS.findIndex(c => c.name === 'Vento GT')), name: pick(['Apex', 'Turbo', 'Slipstream', 'Rally Cat']) })), arena = ARENAS.some(a => a.id === store.get('arena2')) ? store.get('arena2') : ARENAS[0].id;
 // Sharpness is a pixel budget, not a share of the screen: a small phone screen gets its full detail for the same work as a laptop window.
-const budget = () => Math.min(devicePixelRatio, Math.max([.85, 1, 1.6][quality], Math.sqrt([.7e6, 1.25e6, 2.6e6][quality] / (innerWidth * innerHeight))));
-const saved = [store.get('fit3', null)].find(f => f && f.q === quality && Date.now() - f.t < 864e5), fit = { eco: saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, .68, 1) : 1 };
-let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight, tune = makeTuner(fit, .68);
-function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(.85, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const budget = () => Math.min(devicePixelRatio, Math.max(lite ? .7 : [.85, 1, 1.6][quality], Math.sqrt((lite ? [.45e6, .8e6] : [.7e6, 1.25e6, 2.6e6])[quality] / (innerWidth * innerHeight))));
+const saved = [store.get('fit3', null)].find(f => f && f.q === quality && Date.now() - f.t < 864e5), low = lite ? .55 : .68, fit = { eco: lite ? 2 : saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, low, 1) : 1 };
+let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight, tune = makeTuner(fit, low);
+function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', () => refit = true); resize(); post.eco = fit.eco;
 
 /* ---------- state ---------- */
@@ -83,7 +84,7 @@ async function start(roster, a) {
   busy = true; veil(true, net.role ? 'Waiting for everyone to load' : 'Rolling onto the grid'); clearRace(); show?.dispose(); show = null; lobbyViews.forEach(v => v.dispose()); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
   const guest = net.role === 'guest', me = net.role ? net.me : 0, list = roster.map(p => ({ ...p, cfg: sanitize(p.cfg) })), T = world.track;
   try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); } catch { if (gone()) return; busy = false; veil(false); quit(); msg('A car failed to load. Check your internet and try again.'); return; } if (gone()) return;
-  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); tune = makeTuner(fit, .68); frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
+  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); tune = makeTuner(fit, low); frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
   for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
   await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
   try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); if (gone()) return;
@@ -220,7 +221,7 @@ function cine(t) { // 0..6.2 s before the countdown: arena, a corner, the grid
 }
 
 /* ---------- main loop ---------- */
-let prev = performance.now(), frames = 0, acc = 0; const parked = (s, lat, h) => { const q = world.track.at(s, lat), a = q.h + h, up = q.y; return { vis: { x: q.x, y: up, z: q.z, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }, vx: 0, vz: 0, h: a, steer: 0, wheel: h ? .3 : 0, slot: 0, susp: [0, 0, 0, 0], air: 0, hp: 100 }; };
+let odd = false, prev = performance.now(), frames = 0, acc = 0; const parked = (s, lat, h) => { const q = world.track.at(s, lat), a = q.h + h, up = q.y; return { vis: { x: q.x, y: up, z: q.z, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }, vx: 0, vz: 0, h: a, steer: 0, wheel: h ? .3 : 0, slot: 0, susp: [0, 0, 0, 0], air: 0, hp: 100 }; };
 function simulate(dt) {
   const was = pre; pre = Math.max(0, pre - dt); const n = Math.ceil(pre); if (pre <= 3 && n !== shownN) { shownN = n; if (n > 0) { big(String(n), 950); world.lights(4 - n); au.sfx('beep'); au.duck(.17); } }
   if (was > 0 && pre === 0) { race.live = true; big('Go', 1000); if (coarse) pop('Hold Gas to drive', 'good'); world.lights(4); au.sfx('go'); } const i = input(); race.tick(dt, { [mine.id]: i });
@@ -256,6 +257,7 @@ function step(dt, raw) {
     else { chase(dt, pre > 2.95); rushT = mine.boosting ? 1 : cl((speed(mine) - 42) / 80, 0, .45); }
     world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } sound(dt, cinema);
   }
+  if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = odd = !odd; } // every other frame is plenty
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null);
   // Trade resolution for smoothness when the machine can't keep up.
   // The look (effects) is settled while the start camera flies round and remembered; once racing, only the sharpness may drop, in small steps.
