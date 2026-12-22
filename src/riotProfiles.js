@@ -59,7 +59,7 @@ export const PROFILES = Object.fromEntries([
   P('Porcelain Throne', 'gravity', 'The Big Flush', 'petal', 'none', 'thrust1', 'plow', 'none', 'none', 'flush', 1.15),
   P('Banana', 'chaos', 'Banana Split', 'petal', 'none', 'thrust1', 'none', 'skis', 'none', 'peel', .95),
   P('Croc Airlines', 'overdrive', 'Cleared for Take-off', 'petal', 'none', 'none', 'none', 'none', 'none', 'airliner', 1.2),
-  P('Capybara', 'gravity', 'Inner Peace', 'petal', 'none', 'none', 'none', 'none', 'none', 'spa', 1.25),
+  P('Capybara', 'gravity', 'Inner Peace', 'petal', 'none', 'none', 'none', 'skis', 'none', 'spa', 1.25),
   P('Cappuccino', 'inferno', 'Boiling Point', 'petal', 'none', 'thrust1', 'none', 'none', 'none', 'espresso', 1.05),
   P('Mega Duck', 'chaos', 'QUACKEN', 'petal', 'none', 'thrust2', 'none', 'none', 'none', 'duckwings', 1.0),
   P('Cat Loaf', 'phantom', 'Zoomies', 'petal', 'none', 'none', 'none', 'none', 'none', 'catpaws', .85),

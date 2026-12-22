@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+globalThis.matchMedia ??= () => ({ matches: false }); // the browser says what kind of device this is
+const { createRig, known, rigCount } = await import('../src/transformation.js'), { PROFILES } = await import('../src/riotProfiles.js'), { createShell, regions, relief } = await import('../src/shell.js');
+const WH = [[.8, .35, 1.3, .35], [-.8, .35, 1.3, .35], [.8, .35, -1.3, .35], [-.8, .35, -1.3, .35]], car = (prof, simple) => { const body = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4.4, 4, 3, 8).translate(0, .6, 0), new THREE.MeshBasicMaterial()); body.add(m); const R = relief([m.geometry], [2, 1.1, 4.4]), s = createShell(body, [[m, false]], regions(R, WH)); return { body, s, m, rig: createRig(body, prof, s, R, WH, 'test' + simple, { color: '#f00', paint: m.material, accent: m.material, simple }) }; };
+const count = o => { let n = 0; o.traverse(() => n++); return n; }, seen = rig => rig.parts.filter(p => p.o.visible).length;
+test('every profile names parts that exist', () => { for (const [n, p] of Object.entries(PROFILES)) { for (const g of ['wing', 'tail', 'nose', 'side', 'top']) assert.ok(p[g] === 'none' || known.SET[g][p[g]], `${n} ${g} ${p[g]}`); assert.ok(known.OWN[p.own] && known.LIDS[p.lid], n); } });
+for (const simple of [false, true]) test(`all 36 cars open fully, close again and repeat without leaving anything${simple ? ', in the simple form too' : ''}`, () => {
+  const looks = new Set(); for (const [name, p] of Object.entries(PROFILES)) {
+    const { body, s, rig } = car(p, simple); assert.equal(seen(rig), 0, name + ' starts closed'); rig.set(.5, .016, 1); const half = seen(rig); rig.set(1, .016, 1); assert.equal(seen(rig), rig.parts.length); assert.ok(rig.parts.length >= 2 && half <= rig.parts.length, name); assert.ok((p.lid === 'none' || rig.lids.length >= 2) && rig.lids.every(([k]) => s.panels[k].out), name + ': real panels open');
+    const b = new THREE.Box3().setFromObject(rig.root), z = b.getSize(new THREE.Vector3()); assert.ok(b.min.y > -.05 && z.x < 5 && z.y < 3.4 && z.z < 7.5 && z.x > .3, `${name} ${z.toArray().map(v => v.toFixed(1))}`); for (const q of rig.parts) assert.ok(q.o.position.toArray().every(Number.isFinite));
+    looks.add([...rig.parts].map(q => q.o.position.toArray().map(v => v.toFixed(2))).join('|')); const n = count(body), g = rigCount(); for (let i = 0; i < 6; i++) { rig.set(0, .016, 1, 0, false); assert.equal(seen(rig), 0); assert.ok(rig.lids.every(([k]) => !s.panels[k].out), name + ': panels shut'); rig.set(1, .016, 2); } rig.hide(); assert.equal(seen(rig), 0); assert.equal(count(body), n); assert.equal(rigCount(), g); rig.dispose(); s.dispose(); assert.equal(body.children.length, 1, name);
+  } assert.equal(looks.size, 36, 'no two alike');
+});
+test('charging lifts the lids a little and shows no machinery yet', () => { const { s, rig } = car(PROFILES['Vento GT']); rig.set(0, .016, 1, 1); assert.equal(seen(rig), 0); assert.ok(s.panels.hoodL.out && Math.abs(s.panels.hoodL.o.rotation.x) < .1 && Math.abs(s.panels.hoodL.o.rotation.x) > .02); rig.set(0, .016, 1, 0); assert.ok(!s.panels.hoodL.out); });
