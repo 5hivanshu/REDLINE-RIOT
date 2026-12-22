@@ -107,7 +107,8 @@ const msg = t => { $('#msg').textContent = t; };
 const net = createNet({
   lobby(p) { if (net.arena !== arena) setArena(net.arena); if (state === 'menu') drawLobby(p); },
   go(roster, a) { if (net.role === 'guest') start(roster, a); },
-  start() { waiting = false; go(); },
+  start(late) { waiting = false; go(late); },
+  ping(ms, n) { const t = !n ? '' : ms === null ? 'Weak connection' : `${ms} ms`; $('#ping').textContent = t; $('#ping').classList.toggle('bad', !!n && (ms === null || ms > 180)); $('#lag').textContent = t && `Connection: ${t}`; },
   states(a) { if (race) for (const s of a.slice(0, MAX)) race.unpack(s); },
   event(e) { const c = e && race?.get(e.id); if (!c || c.local) return; if (e.k === 'horn') horn(c); else if (e.k === 'fin') { if (!c.finish && Number.isFinite(e.t) && e.t > 0) { c.finish = e.t; onEmit('finish', c); } } else race.event(e); },
   left(id) { const c = race?.get(id); if (c && !c.local) { race.adopt(c); pop(`${c.cfg.name} left, a bot takes over`, 'bad'); } },
@@ -117,7 +118,7 @@ const net = createNet({
 const invite = () => `${location.origin}${location.pathname}?room=${net.code}`;
 function drawLobby(players) {
   const inRoom = !!net.role; $('#home').hidden = inRoom; $('#lobby').hidden = !inRoom; drawArenas(); const was = lobbyViews; lobbyViews = []; if (!inRoom) return was.forEach(drop);
-  const host = net.role === 'host', ok = players.length > 0; $('#rc').textContent = ok ? net.code : 'Connecting'; $('#copy').hidden = !ok; $('#start').hidden = $('#botl').hidden = !host || !ok; $('#wait').hidden = host || !ok;
+  const host = net.role === 'host', ok = players.length > 0; $('#rc').textContent = ok ? net.code : host ? 'Opening' : 'Joining'; $('#lag').textContent = ok ? $('#lag').textContent : host ? 'Contacting the matchmaking server' : `Looking for room ${net.code}`; $('#copy').hidden = !ok; $('#start').hidden = $('#botl').hidden = !host || !ok; $('#wait').hidden = host || !ok;
   $('#slots').replaceChildren(...Array.from({ length: MAX }, (_, i) => { const p = players[i]; return el('li', { className: p ? 'on' : '', textContent: p ? p.cfg.name + (p.id === net.me ? ' (you)' : p.id === 0 ? ' (host)' : '') : 'Open place' }); }));
   lobbyViews = players.filter(p => p.id !== net.me).map((p, i) => { // only a friend who changed something gets a new car
     const key = JSON.stringify(p.cfg), old = was.find(v => v.id === p.id); if (old?.key === key) { old.i = i; return old; }
@@ -146,11 +147,11 @@ async function start(roster, a, again = false) {
   try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); if (gone()) return;
   if (net.role) { veil(true, 'Ready. Waiting for your friends to load'); net.ready(); } else { veil(true, 'Ready to race'); go(); }
 }
-function go() {
-  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = quick ? 3.4 : 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; clearInput(); prev = performance.now(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing'); if (!quick) { document.body.classList.add('cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); } au.duck(.2); au.station(world.night); drawSkills();
+function go(late = 0) {
+  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = quick ? 3.4 : Math.max(.05, 9.2 - late); race.t = Math.max(0, late - 9.2); lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; clearInput(); prev = performance.now(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing'); if (!quick) { document.body.classList.add('cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); } au.duck(.2); au.station(world.night); drawSkills();
 }
 function toMenu() { menus.close(); world.bay?.reset(); start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = false; dirty = true; busy = building; if (!building) { veil(false); if (rebuild) setArena(arena); } world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
-function quit() { if (net.role) net.leave(); toMenu(); msg(''); }
+function quit() { if (net.role) { net.leave(); $('#ping').textContent = ''; } toMenu(); msg(''); }
 
 const flow = createFlow(), nf = n => Math.round(n).toLocaleString('en-US'); let won = 0, wonT = 0;
 /** The running skill chain, or the points just banked. */
@@ -233,6 +234,8 @@ addEventListener('keyup', e => { const a = MAP[e.code]; if (a) keys.delete(a); }
 for (const n of ['blur', 'pagehide', 'orientationchange']) addEventListener(n, () => clearInput());
 document.addEventListener('visibilitychange', () => { clearInput(); au.hold('hidden', document.hidden); prev = performance.now(); if (document.hidden && !net.role) pause(); });
 let paused = false;
+// The browser stops drawing a hidden tab. Friends are still racing, so the physics of this tab goes on at a slow beat.
+setInterval(() => { if (!document.hidden || !net.role || state !== 'race' || busy) return; const now = performance.now(), dt = Math.min(1.5, (now - prev) / 1000); prev = now; clock += dt; simulate(dt); }, 250);
 /** Alone, everything stands still. Online the race goes on, so this is only a menu over it. */
 function pause() { if (state !== 'race' || menus.open || !$('#results').hidden || mine.finish) return; clearInput(); if (!net.role) { paused = true; au.hold('pause', true); } menus.pause(); }
 function resume() { paused = false; clearInput(); prev = performance.now(); au.hold('pause', false); }
@@ -255,7 +258,7 @@ const click = (s, f) => $(s).addEventListener('click', () => { au.unlock(); au.s
 // Phones play sideways: go full screen and turn the picture where the browser allows it (iPhones don't, so there the reminder does the job).
 const upright = matchMedia('(orientation:portrait) and (max-width:600px)'), sideways = async () => { if (!coarse) return; try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch {} };
 click('#flip', sideways); if (!document.documentElement.requestFullscreen) $('#flip').hidden = true;
-click('#solo', () => { sideways(); solo(); }); click('#host', () => { sideways(); msg(''); net.host(cfg, arena); drawLobby([]); }); click('#start', hostStart); click('#leave', () => { net.leave(); drawLobby([]); msg(''); }); click('#quit', quit);
+click('#solo', () => { sideways(); solo(); }); click('#host', () => { sideways(); msg(''); net.host(cfg, arena); drawLobby([]); }); click('#start', hostStart); click('#leave', () => { net.leave(); $('#lag').textContent = $('#ping').textContent = ''; drawLobby([]); msg(''); }); click('#quit', quit);
 click('#again', () => { if (!net.role) solo(); else if (net.role === 'host') { net.back(); toMenu(); } });
 click('#copy', async () => { try { await navigator.clipboard.writeText(invite()); $('#copy').textContent = 'Copied'; setTimeout(() => $('#copy').textContent = 'Copy invite link', 1500); } catch { msg(invite()); } });
 $('#joinf').addEventListener('submit', e => { e.preventDefault(); sideways(); au.unlock(); const c = $('#code').value.trim().toUpperCase(); if (c.length !== 5) return msg('Room codes have 5 characters.'); msg(''); net.join(c, cfg); drawLobby([]); });
