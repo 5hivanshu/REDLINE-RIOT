@@ -5,7 +5,9 @@ import { lite } from './tier.js';
 
 const { sin, cos, PI, min, max, hypot, exp, random: rnd } = Math, R = (a = 1) => (rnd() - .5) * 2 * a, some = lite ? .55 : 1; // phones get fewer pieces
 /** People who ask their device for less motion get no shaking, slow motion or flashes. */
-export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches; export let calm = still;
+/** true, false, or null to follow the device. */
+export const setCalm = v => { calm = v ?? still; document.documentElement.classList.toggle('calm', calm); };
 
 export function createDrama(scene, fx, lamp) {
   const vert = 'varying vec3 vN,vV; varying vec2 vU; varying float vD; void main(){ vU=uv; vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; vV=normalize(-p.xyz); vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*p; }';

@@ -114,14 +114,16 @@ export function makePost(renderer, scene, camera, quality) {
       const u = grade.uniforms; u.uT.value += dt; if (film) { u.uTint.value.copy(film.tint); const w = film.wave; u.uWave.value.w = 0; if (w.t > 0) { f.set(w.x, w.y, w.z).project(camera); const q = 1 - w.t / w.d; if (f.z < 1) u.uWave.value.set(f.x * .5 + .5, f.y * .5 + .5, q * 1.1, w.k * (1 - q)); } } u.uSun.value.set(p.x * .5 + .5, p.y * .5 + .5, sunVis); u.uSunD.value.copy(SUN); u.uRush.value = rush; u.uAsp.value = camera.aspect; u.tDepth.value = comp.readBuffer.depthTexture; u.uInv.value.copy(camera.projectionMatrixInverse); u.uCam.value.copy(camera.matrixWorld);
       const h = u.uHaze.value, k = hazeC.set(look.haze); h.set(k.r, k.g, k.b); u.uGlow.value.set(...look.glow); u.uFog.value.set(...look.air); u.uSh.value.set(...look.sh); u.uHi.value.set(...look.hi); u.uSat.value = look.sat; u.uShaft.value = look.shaft; u.uDof.value.set(focus, focus ? .016 : 0); comp.render(dt);
     },
-    comp, bloom, grade, /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (occ) occ.enabled = v < 2; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); const b = lite ? 4 : 2; bloom.setSize(w * pr / b, h * pr / b); },
+    comp, bloom, grade, set glow(v) { bloom.enabled = v; grade.uniforms.tGlow.value = v ? bloom.renderTargetsHorizontal[0].texture : null; },
+    dispose() { for (const p of comp.passes) p.dispose?.(); if (occ) { occ.a.dispose(); occ.b.dispose(); occ.ao.dispose(); occ.blur.dispose(); occ.q.dispose(); } for (const t of [comp.renderTarget1, comp.renderTarget2]) t.depthTexture?.dispose(); comp.dispose(); },
+    /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (occ) occ.enabled = v < 2; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); const b = lite ? 4 : 2; bloom.setSize(w * pr / b, h * pr / b); },
   };
 }
 const hazeC = new THREE.Color();
 
 const CAP = 2200;
 export function makeFx(scene) {
-  const pos = new Float32Array(CAP * 3), col = new Float32Array(CAP * 4), siz = new Float32Array(CAP * 3), P = Array.from({ length: CAP }, () => ({ life: 0 })); let head = 0, dim = 1;
+  const pos = new Float32Array(CAP * 3), col = new Float32Array(CAP * 4), siz = new Float32Array(CAP * 3), P = Array.from({ length: CAP }, () => ({ life: 0 })); let head = 0, dim = 1, share = 1;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 3));
   // Premultiplied blending: alpha 0 adds light (sparks), alpha 1 covers (smoke). ps = size, seed (seed 0 = plain dot), age 0..1 (+2 = burning: white hot, then red, then soot)
   const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 }, uSun: { value: SUN }, uDim: { value: 1 }, uN },
@@ -138,7 +140,7 @@ export function makeFx(scene) {
   pts.frustumCulled = false; pts.renderOrder = 6; scene.add(pts);
   const c = new THREE.Color(), rnd = Math.random, R = (a = 1) => (rnd() - .5) * 2 * a, rot = (q, x, y, z) => { const a = 2 * (q.y * z - q.z * y), b = 2 * (q.z * x - q.x * z), d = 2 * (q.x * y - q.y * x); return [x + q.w * a + q.y * d - q.z * b, y + q.w * b + q.z * a - q.x * d, z + q.w * d + q.x * b - q.y * a]; };
   const at = (car, x, y, z) => { const p = rot(car.vis.q, x, y, z); return [car.vis.x + p[0], car.vis.y + p[1], car.vis.z + p[2]]; };
-  function spawn(x, y, z, vx, vy, vz, o) { const p = P[head]; head = (head + 1) % CAP; Object.assign(p, { x, y, z, vx, vy, vz, life: o.life, max: o.life, s: o.s, grow: o.grow || 0, g: o.g || 0, drag: o.drag || 0, a: o.n ? .95 : o.a || 0, heat: o.n ? 2 : 0, seed: o.n || o.a && o.a < 1 ? .1 + rnd() : 0, fl: o.fl }); c.set(o.c).multiplyScalar((o.k || 1) * (o.a ? dim : 1)); p.r = c.r; p.gn = c.g; p.b = c.b; }
+  function spawn(x, y, z, vx, vy, vz, o) { if (share < 1 && rnd() > share) return; const p = P[head]; head = (head + 1) % CAP; Object.assign(p, { x, y, z, vx, vy, vz, life: o.life, max: o.life, s: o.s, grow: o.grow || 0, g: o.g || 0, drag: o.drag || 0, a: o.n ? .95 : o.a || 0, heat: o.n ? 2 : 0, seed: o.n || o.a && o.a < 1 ? .1 + rnd() : 0, fl: o.fl }); c.set(o.c).multiplyScalar((o.k || 1) * (o.a ? dim : 1)); p.r = c.r; p.gn = c.g; p.b = c.b; }
   // Skid marks laid on the road
   const SK = 1400, sp = new Float32Array(SK * 12), sc = new Float32Array(SK * 16), sg = new THREE.BufferGeometry(), si = []; let sh = 0; for (let i = 0; i < SK; i++) { const o = i * 4; si.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 4)); sg.setIndex(si); sg.setAttribute('e', new THREE.BufferAttribute(Float32Array.from({ length: SK * 4 }, (_, i) => i % 2 ? 1 : -1), 1));
@@ -166,7 +168,7 @@ export function makeFx(scene) {
   const lp = new Float32Array(36), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: new THREE.Color('#5fe08a').multiplyScalar(4) })); line.frustumCulled = false; scene.add(line);
   const put = (m, i, x, y, z, s, rx = 0, ry = 0, rz = 0) => { D.position.set(x, y, z); D.rotation.set(rx, ry, rz); D.scale.setScalar(s); D.updateMatrix(); m.setMatrixAt(i, D.matrix); }, done = (m, n) => { m.count = n; m.instanceMatrix.needsUpdate = true; };
   const api = {
-    Trail, ring, spawn, night(v) { dim = pts.material.uniforms.uDim.value = v ? .16 : 1; },
+    Trail, ring, spawn, /** Share of particles that are made, 0..1. */ set share(v) { share = v; }, night(v) { dim = pts.material.uniforms.uDim.value = v ? .16 : 1; },
     items(race, t, dt) {
       let n = 0; if (race) for (const b of race.orbs) if (!b.off) { const y = b.y + 1.05 + Math.sin(t * 2 + b.s) * .1; put(orb, n, b.x, y, b.z, 1, 0, t * 1.5 + b.s, 0); put(hoop, n * 2, b.x, y, b.z, 1, t * 1.1 + b.s, t * .7, 0); put(hoop, n * 2 + 1, b.x, y, b.z, .8, 1.5 - t * .9, t + b.s, .6); if (++n > 63) break; } done(orb, n); done(hoop, n * 2);
       n = 0; if (race) for (const b of race.cans) if (!b.off && n < 24) { put(can, n, b.x, b.y + .85 + Math.sin(t * 2 + b.s) * .08, b.z, 1.25, 0, t * 1.4 + b.s, 0); put(band, n, b.x, b.y + .85 + Math.sin(t * 2 + b.s) * .08, b.z, 1.25, 0, t * 1.4 + b.s, 0); n++; } done(can, n); done(band, n);

@@ -12,3 +12,7 @@ test('a phone slowed by scenery gets less scenery, one slowed by pixels gets few
 });
 test('failed tries in the countdown do not use up the tries of the race', () => { const fit = { eco: 0, k: 1 }, t = makeTuner(fit, .68), cost = () => 8 + (24 - fit.eco * 3) * fit.k ** 2; for (let i = 0; i < 8; i++) t(22, true); for (let i = 0; i < 60; i++) t(cost(), false); assert.ok(cost() < 20, JSON.stringify(fit)); });
 test('each race starts one step better, up to the full picture', () => { const fit = { eco: 1, k: .8 }, seen = []; while (brighten(fit)) seen.push({ ...fit }); assert.deepEqual(seen.at(-1), { eco: 0, k: 1 }); assert.ok(seen.length === 3); });
+test('sharpness lost in a slow stretch comes back, without flicker when it is too much', () => {
+  const fit = { eco: 0, k: 1 }, t = makeTuner(fit, .68), cost = (i, f) => i < 60 ? 6 + 16 * f.k ** 2 : 5 + 8 * f.k ** 2; for (let i = 0; i < 60; i++) t(cost(i, fit), false); const low = fit.k; assert.ok(low < 1); for (let i = 60; i < 240; i++) t(cost(i, fit), false); assert.equal(fit.k, 1);
+  const g = { eco: 0, k: .8 }, u = makeTuner(g, .68); let moves = 0; for (let i = 0; i < 400; i++) if (u(g.k > .85 ? 22 : 16.7, false)) moves++; assert.ok(moves <= 8, `${moves} changes in 4 minutes`);
+});

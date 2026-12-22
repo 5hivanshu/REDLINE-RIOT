@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeStore, cleanSettings, bind, KEYS, PROFILES } from '../src/settings.js';
+const fake = (o = {}, full) => ({ o, getItem: k => k in o ? o[k] : null, setItem(k, v) { if (full) throw new Error('QuotaExceededError'); o[k] = v; } });
+test('saved data survives broken JSON, a full disk and no storage at all', () => {
+  const a = fake({ car: '{oops' }), s = makeStore(() => a); assert.equal(s.get('car', 7), 7); assert.equal(a.o['car.bad'], '{oops', 'the unreadable value is kept'); s.set('car', 1); assert.equal(a.o.car, '1');
+  const f = fake({ car: '3' }, true), t = makeStore(() => f); t.set('car', 9); assert.equal(t.get('car'), 9); assert.equal(f.o.car, '3', 'a full disk loses nothing'); const n = makeStore(() => { throw new Error('denied'); }); assert.equal(n.get('x', 2), 2); n.set('x', 5); assert.equal(n.get('x'), 5);
+});
+test('settings of any age become valid', () => {
+  for (const x of [null, 5, 'a', [], { gfx: 'mega', fps: 61, vol: 'loud', keys: { gas: 'W' }, shake: NaN, fov: 900 }]) { const c = cleanSettings(x); assert.ok(c.gfx === 'auto' && c.fps === 0 && c.vol.all === 1 && c.shake === 1); assert.deepEqual(c.keys, KEYS); }
+  assert.equal(cleanSettings(null, 2).gfx, 'high'); assert.equal(cleanSettings({ gfx: 'potato' }, 2).gfx, 'potato'); assert.equal(cleanSettings({ fov: 900 }).fov, 15); const once = cleanSettings({ vol: { music: 0 }, mute: true }); assert.deepEqual(cleanSettings(JSON.parse(JSON.stringify(once))), once);
+  const two = cleanSettings({ keys: { ...KEYS, gas: ['KeyE'] } }); assert.ok(new Set(Object.values(two.keys).flat()).size === Object.values(two.keys).flat().length, 'no key does two things');
+});
+test('keys: a clash is refused, a free key is taken', () => { const k = structuredClone(KEYS); assert.match(bind(k, 'gas', 0, 'KeyE'), /Use skill/); assert.match(bind(k, 'gas', 0, 'Escape'), /needed/); assert.deepEqual(k, KEYS); assert.equal(bind(k, 'gas', 0, 'KeyI'), ''); assert.equal(k.gas[0], 'KeyI'); assert.equal(bind(k, 'gas', 0, 'KeyI'), ''); });
+test('each profile costs at least as much as the one below', () => { const p = Object.values(PROFILES); for (let i = 1; i < p.length; i++) for (const k of ['q', 'px', 'part', 'far', 'sh']) assert.ok(p[i][k] >= p[i - 1][k]); });

@@ -1,5 +1,5 @@
 import { coarse, lite } from './tier.js';
-import { createDrama, calm } from './drama.js';
+import { createDrama, calm, setCalm } from './drama.js';
 import { brighten, makeTuner } from './fit.js'; import { icon } from './icons.js';
 import { wheelArt } from './wheels.js';
 import * as THREE from 'three';
@@ -23,9 +23,11 @@ import { VOICES } from './voices.js';
 import * as au from './audio.js';
 import { createFlow } from './flow.js';
 import { note, trouble } from './load.js';
+import { makeStore, cleanSettings, PROFILES, keyName } from './settings.js';
+import { createMenus } from './menus.js';
 
 const $ = s => document.querySelector(s), el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: settings just don't persist */ } } };
+const store = makeStore(), opts = cleanSettings(store.get('opts', null), store.get('gfx', null)); setCalm(opts.calm);
 const pick = a => a[Math.floor(Math.random() * a.length)], V = (...a) => new THREE.Vector3(...a), cl = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), base = import.meta.env.BASE_URL;
 document.body.classList.toggle('coarse', coarse);
 let asking = false; const veil = (on, t) => { if (asking) return; if (t) $('#loadt').textContent = t; $('#load').classList.toggle('off', !on); }, breathe = () => new Promise(r => setTimeout(r, 40)), stop = (h, p) => { $('#load').replaceChildren(el('b', { textContent: h }), el('p', { textContent: p })); };
@@ -43,18 +45,27 @@ veil(true, 'Preparing garage');
 await Promise.all([...['600', '700', 'italic 700'].map(f => document.fonts.load(`${f} 40px "Barlow Condensed"`).catch(e => note('font', e))), init()]);
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), powerPreference: 'high-performance' }); } catch { stop('No 3D here', 'Your browser has WebGL turned off. Try Chrome or Edge.'); throw new Error('no webgl'); }
 const gpu = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
-const quality = cl(store.get('gfx', coarse ? (navigator.deviceMemory || 8) < 4 ? 0 : 1 : /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(tm\) [ab]/i.test(gpu) ? 2 : 1), 0, 2); // built-in graphics start on medium
-renderer.shadowMap.enabled = quality > 0; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .3, 9000), world = createWorld(scene, renderer, quality), fx = makeFx(scene), efk = createEfk(renderer, scene, cam), post = makePost(renderer, scene, cam, quality);
+const suits = PROFILES[['low', 'medium', 'high'][coarse && !lite ? 2 : coarse ? (navigator.deviceMemory || 8) < 4 ? 0 : 1 : /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(tm\) [ab]/i.test(gpu) ? 2 : 1]]; // what Automatic starts from: built-in graphics get medium
+let prof = PROFILES[opts.gfx] || suits, quality = prof.q;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .3, 9000), world = createWorld(scene, renderer, quality), fx = makeFx(scene), efk = createEfk(renderer, scene, cam); let post = makePost(renderer, scene, cam, quality); world.detail(prof);
 const beam = new THREE.SpotLight('#fff1d8', 0, 75, .5, .65, 1.1); const rim = new THREE.SpotLight('#a9c8ff', 0, 40, .7, .8, 1.4); scene.add(beam, beam.target, rim, rim.target); // the player's headlights; in the garage both light the car
 const lucky = 1 + Math.floor(Math.random() * (DRIVERS.length - 1)); // until you choose a driver, you get one at random
 let cfg = sanitize({ driver: lucky, ...store.get('car3', { ...stock(CARS.findIndex(c => c.name === 'Vento GT')), driver: lucky, name: pick(['Apex', 'Turbo', 'Slipstream', 'Rally Cat']) }) }), arena = ARENAS.some(a => a.id === store.get('arena2')) ? store.get('arena2') : ARENAS[0].id;
 // Sharpness is a pixel budget, not a share of the screen: a small phone screen gets its full detail for the same work as a laptop window.
-const budget = () => Math.min(devicePixelRatio, Math.max(lite ? .7 : [.85, 1, 1.6][quality], Math.sqrt((lite ? [.4e6, .6e6] : [.7e6, 1.25e6, 2.6e6])[quality] / (innerWidth * innerHeight))));
+const budget = () => Math.min(devicePixelRatio, Math.max(lite ? Math.min(.7, prof.least) : prof.least, Math.sqrt((lite ? Math.min(.6e6, prof.px * .6) : prof.px) / (innerWidth * innerHeight))));
 const saved = [store.get('fit5', null)].find(f => f && f.q === quality && 'reach' in f === lite && Date.now() - f.t < 864e5), low = lite ? .55 : .68, fit = { eco: lite ? 2 : saved ? cl(+saved.eco || 0, 0, 2) : 0, k: saved ? cl(+saved.k || 1, low, 1) : 1, ...(lite && { reach: saved ? cl(+saved.reach || 1, .5, 1) : 1 }) };
+const auto = () => opts.gfx === 'auto', manual = () => { if (!auto()) Object.assign(fit, { eco: lite ? 2 : prof.eco, k: 1 }, lite && { reach: prof.far < .6 ? .5 : prof.far < 1 ? .75 : 1 }); }; manual();
 let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight, tune = makeTuner(fit, low);
-function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-addEventListener('resize', () => refit = true); resize(); const suit = () => { post.eco = fit.eco; if (lite) world.reach = fit.reach; }; suit();
+function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, prof.least, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+addEventListener('resize', () => refit = true); resize(); const suit = () => { post.eco = fit.eco; if (lite) world.reach = fit.reach; }; suit(); fx.share = prof.part; post.glow = prof.bloom;
+let rebuild = false;
+/** Take over a new picture setting on the spot. The scenery itself is rebuilt only in the garage, never under a running race. */
+function picture() {
+  if (coarse && lite === (opts.gfx === 'high' || opts.gfx === 'ultra')) { if (state === 'menu' && !net.role) location.reload(); return; } // phones: these two need the other build of the whole game
+  prof = PROFILES[opts.gfx] || suits; const q = quality; quality = prof.q; if (world.detail(prof)) rebuild = true; if (q !== quality) { post.dispose(); post = makePost(renderer, scene, cam, quality); }
+  if (auto()) Object.assign(fit, { eco: lite ? 2 : 0, k: 1 }, lite && { reach: 1 }); manual(); tune = makeTuner(fit, low); frames = acc = 0; fx.share = prof.part; post.glow = prof.bloom; maxPr = budget(); suit(); refit = true; if (state === 'menu' && rebuild) setArena(arena);
+}
 
 /* ---------- state ---------- */
 let state = 'menu', busy = true, race = null, mine = null, views = new Map(), trails = new Map(), tags = new Map(), pre = 0, clock = 0, lastPos = 0, shownN = 0, sendT = 0, rush = 0, shake = 0, orbit = .35, orbitV = 0, dragging = false, resultsAt = 0, zoom = 0, waiting = false;
@@ -79,15 +90,15 @@ const refresh = () => swap ??= (async () => {
   }
 })().finally(() => swap = null);
 
-let queue = Promise.resolve();
+let queue = Promise.resolve(), building = false, quality0 = quality; // the quality the present scenery was built for
 /** Load an arena; calls queue up so two never build at once. */
 function setArena(id) {
   arena = id; store.set('arena2', id); drawArenas(); return queue = queue.then(async () => {
-    if (world.id === arena) return; const a = ARENAS.find(x => x.id === arena); const last = world.id; busy = true; await stage('Building environment');
+    if (rebuild) { rebuild = false; world.stale(); } if (world.id === arena) return; const a = ARENAS.find(x => x.id === arena); const last = world.id; busy = building = true; quality0 = quality; await stage('Building environment');
     for (let go = a.id; ;) try { await world.load(go); break; } catch (e) {
       note(`arena ${go}`, e); if (!await ask(`${ARENAS.find(x => x.id === go).name} didn't load.`, !!last && go !== last)) { go = arena = last; store.set('arena2', last); drawArenas(); await stage('Preparing garage'); }
     }
-    fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; if (state === 'menu') { await stage('Loading vehicles'); await refresh(); } busy = false; veil(false);
+    fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; if (state === 'menu') { await stage('Loading vehicles'); await refresh(); } building = false; if (state !== 'load') { busy = false; veil(false); }
   });
 }
 
@@ -120,14 +131,15 @@ function drop(v) { if (v.last) drop(v.last); v.dispose(); }
 const fillBots = (list, n) => { const names = new Set(list.map(p => p.cfg.name)); for (let id = 0; list.length < n; id++) { if (list.some(p => p.id === id)) continue; let c; do c = botCfg(); while (names.has(c.name)); names.add(c.name); list.push({ id, cfg: c, bot: true }); } return list; };
 function solo() { const r = fillBots([{ id: 0, cfg }], MAX), me = r.shift(); r.splice(3, 0, me); start(r, arena); }
 function hostStart() { const r = net.players.map(p => ({ ...p })); if ($('#bots').checked) fillBots(r, MAX); net.go(r); start(r, arena); }
-function clearRace() { for (const v of views.values()) v.dispose(); for (const t of trails.values()) t.dispose(); for (const t of tags.values()) { t.material.map.dispose(); t.material.dispose(); t.removeFromParent(); } views = new Map(); trails = new Map(); tags = new Map(); race?.free(); race = mine = null; au.quiet(); au.duck(.3); fx.reset(); efk.clear(); beam.intensity = 0; }
-async function start(roster, a) {
-  if (state === 'load') return; state = 'load'; waiting = true; const token = start.n = (start.n || 0) + 1, gone = () => token !== start.n || state !== 'load'; await setArena(a); if (gone()) return; if (world.id !== a) return quit();
+function clearRace() { for (const v of views.values()) v.dispose(); for (const t of trails.values()) t.dispose(); for (const t of tags.values()) { t.material.map.dispose(); t.material.dispose(); t.removeFromParent(); } views = new Map(); trails = new Map(); tags = new Map(); race?.free(); race = mine = null; au.quiet(); au.duck(.3); fx.reset(); efk.clear(); beam.intensity = 0; film.reset(); pace = 1; shake = rush = resultsAt = 0; $('#offer').hidden = true; offered = null; }
+let grid = null, quick = false;
+async function start(roster, a, again = false) {
+  if (state === 'load') return; state = 'load'; grid = roster; quick = again; menus.close(); clearInput(); waiting = true; const token = start.n = (start.n || 0) + 1, gone = () => token !== start.n || state !== 'load'; await setArena(a); if (gone()) return; if (world.id !== a) return quit();
   busy = true; await stage('Loading vehicles'); if (gone()) return; clearRace(); show?.dispose(); man?.dispose(); show = man = null; lobbyViews.forEach(drop); lobbyViews = []; $('#menu').hidden = $('#results').hidden = true; document.activeElement?.blur();
   const guest = net.role === 'guest', me = net.role ? net.me : 0, list = roster.map(p => ({ ...p, cfg: sanitize(p.cfg) })), T = world.track;
   for (;;) try { await Promise.all(list.map(p => ready(p.cfg, p.id !== me))); break; } catch { if (gone()) return; if (!await ask('A car didn\'t load.', true)) return quit(); if (gone()) return; } if (gone()) return;
   await stage('Preparing physics'); if (gone()) return;
-  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (brighten(fit)) { suit(); refit = true; } frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
+  race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (auto() && brighten(fit)) { suit(); refit = true; } frames = acc = 0; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
   await stage('Preparing opponents'); if (gone()) return;
   for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
   await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; await stage('Compiling shaders'); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
@@ -135,9 +147,9 @@ async function start(roster, a) {
   if (net.role) { veil(true, 'Ready. Waiting for your friends to load'); net.ready(); } else { veil(true, 'Ready to race'); go(); }
 }
 function go() {
-  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; keys.clear(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing', 'cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); au.duck(.2); au.station(world.night); drawSkills();
+  if (!race || state !== 'load') return; state = 'race'; busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = quick ? 3.4 : 9.2; lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; clearInput(); prev = performance.now(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing'); if (!quick) { document.body.classList.add('cine'); big(ARENAS.find(a => a.id === world.id).name, 2600); } au.duck(.2); au.station(world.night); drawSkills();
 }
-function toMenu() { world.bay?.reset(); film.reset(); pace = 1; start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = busy = false; dirty = true; veil(false); world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
+function toMenu() { menus.close(); world.bay?.reset(); start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = false; dirty = true; busy = building; if (!building) { veil(false); if (rebuild) setArena(arena); } world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
 function quit() { if (net.role) net.leave(); toMenu(); msg(''); }
 
 const flow = createFlow(), nf = n => Math.round(n).toLocaleString('en-US'); let won = 0, wonT = 0;
@@ -202,22 +214,37 @@ function drawGarage() {
 async function shrink(file) { try { const b = await createImageBitmap(file), s = Math.min(1, 200 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.max(1, b.width * s); c.height = Math.max(1, b.height * s); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return ['image/webp', 'image/png'].map(t => c.toDataURL(t, .8)).find(u => u.length < 60000) || c.toDataURL('image/jpeg', .6); } catch { return null; } }
 
 /* ---------- input ---------- */
-const keys = new Set(), MAP = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'drift', ShiftLeft: 'nitro', ShiftRight: 'nitro' };
+const keys = new Set(), HOLD = new Set(['gas', 'brake', 'left', 'right', 'drift', 'nitro']); let MAP = {};
+/** Which key does what, and the hints on screen that name them. */
+function mapKeys() {
+  MAP = {}; for (const a in opts.keys) for (const c of opts.keys[a]) MAP[c] = a; const k = opts.keys, n = a => keyName(k[a][0]), h = (t, ...ks) => [...ks.map(x => el('kbd', { textContent: x })), ` ${t} `];
+  for (const [id, a] of [['item', 'use'], ['sig', 'ability'], ['slam', 'slam']]) $(`#${id} kbd`).textContent = n(a); $('#keys').replaceChildren(...h('drive', ['gas', 'left', 'brake', 'right'].map(n).join(' ')), ...h('drift, fills nitro', n('drift')), ...h('nitro', n('nitro')), ...h('choose skill', '1 2 3'), ...h('use it', n('use')), ...h('car ability', n('ability')), ...h('slam a rival', n('slam')), ...h('reset', n('reset')), ...h('pause', 'Esc'));
+}
+/** Let go of everything: used whenever the browser may have missed a key or finger going up. */
+const clearInput = () => { keys.clear(); for (const b of document.querySelectorAll('#touch .on')) b.classList.remove('on'); letGo(); };
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && e.repeat) return e.preventDefault(); if (document.querySelector('dialog[open]')) return; if (e.code === 'Escape' && state === 'load' && !asking) return quit();
   if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' || !race || state !== 'race') return; au.unlock();
-  if (MAP[e.code]) { keys.add(MAP[e.code]); if ($('#results').hidden) e.preventDefault(); }
-  if (e.repeat) return; if (e.code === 'KeyE') race.use(mine); if (e.code === 'KeyQ') race.ability(mine); if (e.code === 'KeyF') slam(); const n = /^(?:Digit|Numpad)([123])$/.exec(e.code); if (n) race.pick(mine, n[1] - 1); if (e.code === 'KeyH') { horn(mine); if (net.role) net.event({ k: 'horn', id: mine.id }); } if (e.code === 'Escape') quit();
-  if (e.code === 'KeyR' && race.live && !mine.out && speed(mine) < 12) race.reset(mine); if (!net.role && pre > 3.4 && ['Enter', 'Space'].includes(e.code)) pre = 3.4;
+  if (e.ctrlKey && MAP[e.code] !== 'nitro' && !MAP.ControlLeft || e.metaKey) return; const a = MAP[e.code]; if (a) { if (HOLD.has(a)) keys.add(a); if ($('#results').hidden) e.preventDefault(); }
+  if (e.repeat) return; if (a === 'use') race.use(mine); if (a === 'ability') race.ability(mine); if (a === 'slam') slam(); const n = /^(?:Digit|Numpad)([123])$/.exec(e.code); if (n) race.pick(mine, n[1] - 1); if (a === 'horn') { horn(mine); if (net.role) net.event({ k: 'horn', id: mine.id }); } if (e.code === 'Escape') { e.preventDefault(); return pause(); }
+  if (a === 'reset' && race.live && !mine.out && speed(mine) < 12) race.reset(mine); if (!net.role && pre > 3.4 && ['Enter', 'Space'].includes(e.code)) pre = 3.4;
 });
-addEventListener('keyup', e => MAP[e.code] && keys.delete(MAP[e.code])); addEventListener('blur', () => keys.clear());
-for (const b of document.querySelectorAll('#touch button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); au.unlock(); keys.add(k); b.classList.add('on'); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { keys.delete(k); b.classList.remove('on'); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
+addEventListener('keyup', e => { const a = MAP[e.code]; if (a) keys.delete(a); });
+for (const n of ['blur', 'pagehide', 'orientationchange']) addEventListener(n, () => clearInput());
+document.addEventListener('visibilitychange', () => { clearInput(); au.hold('hidden', document.hidden); prev = performance.now(); if (document.hidden && !net.role) pause(); });
+let paused = false;
+/** Alone, everything stands still. Online the race goes on, so this is only a menu over it. */
+function pause() { if (state !== 'race' || menus.open || !$('#results').hidden || mine.finish) return; clearInput(); if (!net.role) { paused = true; au.hold('pause', true); } menus.pause(); }
+function resume() { paused = false; clearInput(); prev = performance.now(); au.hold('pause', false); }
+const restart = () => { if (!net.role && grid) start(grid, world.id, true); };
+for (const b of document.querySelectorAll('#touch button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); au.unlock(); try { b.setPointerCapture(e.pointerId); } catch {} keys.add(k); b.classList.add('on'); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { keys.delete(k); b.classList.remove('on'); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
 // Steering wheel: it turns by as much as the thumb goes round it, up to TURN degrees each way (a thumb can't comfortably go further), and springs back when let go.
 const TURN = 62, wheel = $('#wheel'); let turn = 0, grab = null;
 const setTurn = d => { turn = cl(d, -TURN, TURN); wheel.firstElementChild.style.transform = `rotate(${turn}deg)`; }, letGo = () => { grab = null; wheel.classList.remove('on'); setTurn(0); };
 const around = e => { const r = wheel.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return Math.hypot(x, y) < r.width * .1 ? null : Math.atan2(y, x) * 180 / Math.PI; };
 wheel.addEventListener('pointerdown', e => { e.preventDefault(); if (grab) return; au.unlock(); try { wheel.setPointerCapture(e.pointerId); } catch {} grab = { id: e.pointerId, a: around(e) }; wheel.classList.add('on'); });
 wheel.addEventListener('pointermove', e => { if (e.pointerId !== grab?.id) return; const a = around(e); if (a !== null && grab.a !== null) setTurn(turn + ((a - grab.a + 540) % 360 - 180)); grab.a = a; });
-for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, e => { if (e.pointerId === grab?.id) letGo(); }); addEventListener('blur', letGo); wheel.addEventListener('contextmenu', e => e.preventDefault());
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, e => { if (e.pointerId === grab?.id) letGo(); }); wheel.addEventListener('contextmenu', e => e.preventDefault());
 $('#item').addEventListener('pointerdown', e => { e.preventDefault(); if (race) race.use(mine); }); $('#sig').addEventListener('pointerdown', e => { e.preventDefault(); if (race) race.ability(mine); }); $('#slam').addEventListener('pointerdown', e => { e.preventDefault(); if (race) slam(); });
 const slam = () => { if (!race.slam(mine) && race.live && !mine.slamCd) pop(mine.tank < .2 ? 'Not enough nitro to slam' : 'Nobody close enough to slam'); };
 const input = () => ({ steer: cl(keys.has('right') - keys.has('left') + turn / TURN, -1, 1), gas: keys.has('gas') || coarse && !keys.has('brake') && (keys.has('nitro') || keys.has('drift')) ? 1 : 0 /* one thumb works the pedals, so Nitro and Drift keep the gas down */, brake: keys.has('brake') ? 1 : 0, drift: keys.has('drift'), nitro: keys.has('nitro') });
@@ -234,8 +261,13 @@ click('#copy', async () => { try { await navigator.clipboard.writeText(invite())
 $('#joinf').addEventListener('submit', e => { e.preventDefault(); sideways(); au.unlock(); const c = $('#code').value.trim().toUpperCase(); if (c.length !== 5) return msg('Room codes have 5 characters.'); msg(''); net.join(c, cfg); drawLobby([]); });
 $('#name').value = cfg.name; $('#name').addEventListener('input', e => change({ name: e.target.value }));
 $('#menu').addEventListener('scroll', e => $('#opts').style.translate = `0 ${-e.target.scrollTop}px`, { passive: true }); // phones: the menu scrolls, and these go with it
-click('#snd', () => { const v = au.toggle(); $('#snd').innerHTML = icon(v ? 'on' : 'off') + (v ? 'Sound on' : 'Sound off'); $('#snd').setAttribute('aria-pressed', v); });
-$('#snd').innerHTML = icon('on') + 'Sound on'; $('#crb').innerHTML = icon('info') + 'Credits'; $('#host').innerHTML = icon('friends') + 'Host a race for friends'; $('#slam i').innerHTML = icon('slam'); $('#gfx').innerHTML = icon('gfx') + `Graphics: ${['low', 'medium', 'high'][quality]}`; click('#gfx', () => { if (net.role || race) return msg('Leave the room to change graphics.'); store.set('gfx', (quality + 1) % 3); location.reload(); });
+const sounds = () => { au.levels(opts.vol, opts.mute); $('#snd').innerHTML = icon(opts.mute ? 'off' : 'on') + (opts.mute ? 'Sound off' : 'Sound on'); $('#snd').setAttribute('aria-pressed', !opts.mute); };
+const keep = () => store.set('opts', opts), menus = createMenus({
+  opts, click: () => { au.unlock(); au.sfx('click'); }, online: () => !!net.role, resume, restart, garage: quit, calm: () => calm,
+  hint: () => (auto() ? `Picks the best picture this device runs smoothly. It starts from ${suits.n}.` : 'Stays as you set it, also when the game gets slow.') + (state === 'race' && prof.q !== quality0 ? ' The scenery follows when you are back in the garage.' : '') + (coarse && lite === (opts.gfx === 'high' || opts.gfx === 'ultra') ? ' This one starts the next time you open the game.' : ''),
+  changed(part) { keep(); if (part === 'gfx') picture(); if (part === 'sound') sounds(); if (part === 'keys') mapKeys(); if (part === 'cam') setCalm(opts.calm); },
+}); sounds(); mapKeys(); click('#snd', () => { opts.mute = !opts.mute; keep(); sounds(); }); click('#pz', pause); click('#gfx', () => menus.settings());
+$('#crb').innerHTML = icon('info') + 'Credits'; $('#host').innerHTML = icon('friends') + 'Host a race for friends'; $('#slam i').innerHTML = icon('slam'); $('#gfx').innerHTML = icon('gfx') + 'Settings';
 $('#credits div').replaceChildren(...CREDITS.map(([t, u]) => el('p', {}, t + ' ', ...(u ? [el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Source' })] : [])))); click('#crb', () => $('#credits').showModal());
 
 /* ---------- HUD ---------- */
@@ -274,15 +306,15 @@ function chase(dt, snap) {
   const pull = snap ? 0 : cl((v - camV) / Math.max(dt, .001), -20, 14); camV = v; camA = snap ? 0 : camA + (pull - camA) * E(5); // the car pulls away under power, comes back under braking
   // Look into the coming corner; swing out in a slide to show the car's flank; drop back in the air; make room for a rival alongside.
   const bend = to('turn', cl(angDiff(T.at(c.s + 14 + v * .45).h, c.loc.h), -.6, .6) * cl(v / 20, 0, 1), 3), drift = to('side', c.drifting ? cl(slide * 2.4, -1.4, 1.4) : 0, 3.5), fly = to('air', c.air > .15 ? 1 : 0, 3), o = race.prey(c, 9), R = Math.sin(camYaw), F = Math.cos(camYaw), by = o ? (o.vis.x - p.x) * F - (o.vis.z - p.z) * R : 0, foe = to('foe', o && Math.abs(by) > 1.5 ? cl(by, -5, 5) * .2 : 0, 2.5);
-  const back = (4.9 + camA * .035 + v * .011 + (hot ? .5 : 0) + fly * 1.4 + Math.abs(foe) * .9 + Math.abs(drift) * .35) * sz, high = (2.3 - fast * .55 - (hot ? .12 : 0) - Math.abs(drift) * .3 - fly * .5) * sz, off = drift * 1.1 + foe * .6 - bend * 1.1;
+  const back = opts.dist * (4.9 + camA * .035 + v * .011 + (hot ? .5 : 0) + fly * 1.4 + Math.abs(foe) * .9 + Math.abs(drift) * .35) * sz, high = (2.3 - fast * .55 - (hot ? .12 : 0) - Math.abs(drift) * .3 - fly * .5) * sz, off = drift * 1.1 + foe * .6 - bend * 1.1;
   let x = p.x - R * back + F * off, z = p.z - F * back - R * off, at = T.locate(x, z, c.loc.i); const edge = T.wall - .7; if (Math.abs(at.lat) > edge) { at = T.at(at.s, cl(at.lat, -edge, edge)); x = at.x; z = at.z; } // never outside the barrier
   const roof = T.inTunnel(at.i) ? at.y + 5.4 : 1e9, y = Math.min(roof, Math.max(p.y + high, at.y + 1)); camP.x = x; camP.z = z; camP.y = snap ? y : camP.y + (y - camP.y) * E(fly > .3 ? 5 : 12);
   const la = camYaw + bend * .3; camL.set(p.x + Math.sin(la) * 6 + F * foe, p.y + 1.02 + to('hill', c.loc.slope * 4.5, 5) - fly * .35, p.z + Math.cos(la) * 6 - R * foe);
   fov += ((cam.aspect < 1 ? 76 : 57) + (v / 75) ** 1.3 * 25 + (hot ? 12 : 0) + Math.abs(foe) * 4 + Math.abs(drift) * 3 - fov) * E(4); shake *= Math.exp(-6 * dt);
-  const s = calm ? 0 : shake * .42 + (world.bay?.shake || 0) * .045 + (c.off ? .02 : 0), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * E(4);
-  let tilt = camR; cam.position.set(camP.x + j(23), camP.y + j(31), camP.z + j(27)); cam.fov = fov;
+  const s = calm ? 0 : opts.shake * (shake * .42 + (world.bay?.shake || 0) * .045 + (c.off ? .02 : 0)), j = f => (Math.sin(clock * f) + Math.sin(clock * f * 1.73 + f)) * .5 * s; /* a camera on a rig, not static */ camR += ((snap || calm ? 0 : cl(angDiff(camYaw, yaw0) / Math.max(dt, .001) * v * .0016, -.055, .055)) - camR) * E(4);
+  let tilt = camR; cam.position.set(camP.x + j(23), camP.y + j(31), camP.z + j(27)); const wide = cam.fov = cl(fov + opts.fov, 35, 118);
   if (pre > 0) { // countdown: sweep from the nose, low past the flank, to the driving position
-    const q = ease(cl(1 - pre / 2.95, 0, 1)), a = c.h + Math.PI + (1 - q) * 2.55 * (c.slot % 2 ? 1 : -1), r = mix(4.6, back, q); at = T.locate(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, c.loc.i); cam.position.set(p.x + Math.sin(a) * r, p.y + mix(.75, high, q), p.z + Math.cos(a) * r); cam.fov = mix(44, fov, q); camL.lerp(look3.set(p.x, p.y + .62, p.z), (1 - q) ** .6); tilt = 0;
+    const q = ease(cl(1 - pre / 2.95, 0, 1)), a = c.h + Math.PI + (1 - q) * 2.55 * (c.slot % 2 ? 1 : -1), r = mix(4.6, back, q); at = T.locate(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, c.loc.i); cam.position.set(p.x + Math.sin(a) * r, p.y + mix(.75, high, q), p.z + Math.cos(a) * r); cam.fov = mix(44, wide, q); camL.lerp(look3.set(p.x, p.y + .62, p.z), (1 - q) ** .6); tilt = 0;
   }
   cam.lookAt(camL); cam.rotateZ(tilt + j(19) * .12); // leans into corners
 }
@@ -327,7 +359,11 @@ function draw(dt) {
   }
   fx.items(race, clock, dt); world.props(race.props); world.bay?.tick(dt, race, mine, fx, quakeHook, cam.position); const p = mine.vis, fx_ = Math.sin(mine.h), fz = Math.cos(mine.h), dark = world.night || world.track.inTunnel(mine.loc.i); beam.position.set(p.x + fx_ * 1.9, p.y + .85, p.z + fz * 1.9); beam.target.position.set(p.x + fx_ * 20, p.y - .4 + mine.loc.slope * 18, p.z + fz * 20); beam.intensity = mix(beam.intensity, dark ? 95 : 0, Math.min(1, dt * 6)); views.get(mine.id).headOn(dark);
 }
-function frame(now) { requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (busy || coarse && upright.matches && !net.role) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
+let due = 0;
+function frame(now) {
+  requestAnimationFrame(frame); if (opts.fps && now < due - 1) return; due = Math.max(due + 1000 / (opts.fps || 1e3), now - 4); // a cap on pictures, never on the physics
+  if (paused) { prev = now; if (refit) { refit = false; resize(); post.render(0, 0, world.look, 0, null, film); } return; }
+  const raw = (now - prev) / 1000; prev = now; if (busy || coarse && upright.matches && !net.role) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
 function step(dt, raw) {
   if (refit) { refit = false; resize(); } // sizing empties the canvas, so do it right before drawing
   let rushT = 0; cam.clearViewOffset(); const start0 = world.track.at(8);
@@ -345,12 +381,12 @@ function step(dt, raw) {
     world.update(clock, cam, cinema ? cam.position : mine.vis); hud(dt); if (resultsAt && clock > resultsAt) { resultsAt = clock + .5; results(); } drawFlow(dt); sound(dt, cinema);
   }
   if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = fit.reach === 1 || (odd = !odd) && fit.reach >= .7; } // a struggling phone gets them every other frame
-  cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
+  cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); post.render(dt, opts.blur ? rush : 0, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film);
   // Trade resolution for smoothness when the machine can't keep up.
   // The look (effects) is settled while the start camera flies round and remembered; once racing, sharpness drops in small steps, and effects go once if that is not enough.
-  if (state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === (lite ? 30 : 40)) { const ms = acc / (frames - 6) * 1000; frames = acc = 0; if (tune(ms, pre > 0)) { suit(); refit = true; store.set('fit5', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
+  if (auto() && state === 'race' && raw < .2 && ++frames > 6) { acc += raw; if (frames === (lite ? 30 : 40)) { const ms = acc / (frames - 6) * 1000; frames = acc = 0; if (tune(opts.fps ? Math.min(ms, ms * opts.fps / 60) : ms, pre > 0)) { suit(); refit = true; store.set('fit5', { q: quality, ...fit, t: Date.now() }); } } } // the first frames after a change are uneven
 }
 
 drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame); setTimeout(efk.load, 1500);
 const room = new URLSearchParams(location.search).get('room'); if (room && /^[A-Z0-9]{5}$/i.test(room)) { $('#code').value = room.toUpperCase(); msg('You\'re invited. Pick a car, then press Join.'); }
-if (import.meta.env.DEV) window.__rr = { film, trouble, onEmit, set orbit(v) { orbit = v; }, get race() { return race; }, get mine() { return mine; }, get state() { return state; }, get pre() { return pre; }, set pre(v) { pre = v; }, step: (dt, n = 1) => { for (let i = 0; i < n; i++) { clock += dt; step(dt, 1); } }, sim: (dt, n) => { for (let i = 0; i < n; i++) simulate(dt); }, busy: v => { busy = v; }, world, net, cam, post, scene, renderer, keys, fx, efk, solo, setArena, change, au, get pr() { return pr; } };
+if (import.meta.env.DEV) window.__rr = { film, trouble, onEmit, set orbit(v) { orbit = v; }, get race() { return race; }, get mine() { return mine; }, get state() { return state; }, get pre() { return pre; }, set pre(v) { pre = v; }, step: (dt, n = 1) => { for (let i = 0; i < n; i++) { clock += dt; step(dt, 1); } }, sim: (dt, n) => { for (let i = 0; i < n; i++) simulate(dt); }, busy: v => { busy = v; }, world, net, cam, get post() { return post; }, scene, renderer, keys, fx, efk, opts, pause, get paused() { return paused; }, get fit() { return fit; }, solo, setArena, change, au, get pr() { return pr; } };

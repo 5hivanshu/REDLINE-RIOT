@@ -86,7 +86,7 @@ const eyeAt = new THREE.Vector3(1e9, 0, 0), eyeTo = new THREE.Vector3(), look = 
 const shX = new THREE.Vector3(), shY = new THREE.Vector3();
 export function createWorld(scene, renderer, quality) {
   uN.value = bakeNoise(); let G = null, bay = null, arches = [], anim = [], T, lamps = [], cells = [], pools = [], reach = 1, dyn = {}, L = null, cube = null, sky = null, pmrem = null, carRt = null, current = '';
-  const slim = lite ? '.lod' : ''; const D = new THREE.Object3D(), col = new THREE.Color(), dens = [.35, .75, 1][quality];
+  const slim = lite ? '.lod' : ''; const D = new THREE.Object3D(), col = new THREE.Color(), spread = [.35, .75, 1]; let dens = spread[quality], farK = 1;
   scene.fog = new THREE.FogExp2('#fff', .001); const hemi = new THREE.HemisphereLight('#fff', '#fff', 1), sun = new THREE.DirectionalLight('#fff', 1); sun.castShadow = quality > 0; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); const sc = sun.shadow.camera, SB = lite ? 36 : 62; sc.left = sc.bottom = -SB; sc.right = sc.top = SB; sc.near = 10; sc.far = 640; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(hemi, sun, sun.target);
   const add = (g, m, o = {}) => { const x = new THREE.Mesh(g, m); x.receiveShadow = o.rs ?? true; x.castShadow = !!o.cs; x.renderOrder = m.userData.order || 0; if (o.p) x.position.set(...o.p); if (o.r) x.rotation.set(...o.r); (o.to || G).add(x); return x; };
   const inst = (g, m, list, o = {}) => {
@@ -361,7 +361,7 @@ export function createWorld(scene, renderer, quality) {
   }
 
   const tgt = V3(); function update(t, cam, focus) {
-    if (!G) return; time.value = t; for (const f of anim) f(t, cam); const p = cam.position; for (const c of cells) { const d = hypot(c.c.x - p.x, c.c.z - p.z); c.m.visible = d < c.far && d >= c.near; }
+    if (!G) return; time.value = t; for (const f of anim) f(t, cam); const p = cam.position; for (const c of cells) { const d = hypot(c.c.x - p.x, c.c.z - p.z); c.m.visible = d < c.far * (c.near ? 1 : farK) && d >= c.near; }
     if (pools.length) { const all = !cam.isPerspectiveCamera; if (!all) cam.getWorldDirection(look).setY(0).normalize(); if (all || hypot(eyeAt.x - p.x, eyeAt.z - p.z) > 7 || look.dot(eyeTo) < .985) { refill(p, look.x, look.z, all); eyeAt.copy(p); if (all) eyeAt.x = 1e9; else eyeTo.copy(look); } }
     // Move the shadow map in whole texels of its own grid, or every shadow edge crawls while you drive.
     const g = SB * 2 / sun.shadow.mapSize.x; shX.set(SUN.z, 0, -SUN.x).normalize(); shY.crossVectors(SUN, shX); const a = shX.dot(focus), b = shY.dot(focus); tgt.copy(focus).addScaledVector(shX, Math.round(a / g) * g - a).addScaledVector(shY, Math.round(b / g) * g - b); sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(SUN, 320);
@@ -371,7 +371,12 @@ export function createWorld(scene, renderer, quality) {
     lay(m) { const q = T.locate(m.position.x, m.position.z); m.quaternion.setFromUnitVectors(tgt.set(0, 1, 0), shY.set(q.tz * q.bank - q.slope * q.tx, 1, -q.tx * q.bank - q.slope * q.tz).normalize()); },
     /** Phones that still can't keep up see 3D trees and grass less far, and drop the moving shadows (1 = everything). */
     set reach(v) { reach = uReach.value = v; eyeAt.x = 1e9; sun.shadow.intensity = v < .7 ? 0 : 1; },
-    load, update, sun, get track() { return T; }, /** The earthquake, in San Francisco only. */ get bay() { return bay; }, get arches() { return arches; }, get id() { return current; }, get night() { return !!L?.night; }, get look() { return L; },
+    load, update, sun,
+    /** Change the picture without a page reload. Shadows and distance apply at once; the amount of scenery with the next arena build (returns true when one is needed). */
+    detail(p) {
+      sun.castShadow = p.q > 0; if (!lite && sun.shadow.mapSize.x !== p.sh) { sun.shadow.mapSize.setScalar(p.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } farK = p.far; const other = p.q !== quality; quality = p.q; dens = spread[quality]; return other;
+    },
+    /** The next load() builds the arena again even if it is the same one. */ stale() { current = ''; }, get track() { return T; }, /** The earthquake, in San Francisco only. */ get bay() { return bay; }, get arches() { return arches; }, get id() { return current; }, get night() { return !!L?.night; }, get look() { return L; },
     lights(n) { lamps.forEach((m, i) => m.material.color.set(n === 4 ? '#2dff6a' : i < n ? '#ff2018' : '#1a0506').multiplyScalar(n === 4 || i < n ? 6 : 1)); },
     /** Draw loose props where the physics left them. */
     props(list) { const n = {}; for (const p of list) { const m = dyn[p.k]; if (!m) continue; const i = n[p.k] = (n[p.k] ?? -1) + 1, t = p.body.translation(), r = p.body.rotation(); D.position.set(t.x, t.y, t.z); D.quaternion.set(r.x, r.y, r.z, r.w); D.scale.setScalar(1); D.updateMatrix(); m.setMatrixAt(i, D.matrix); } for (const k in dyn) { dyn[k].count = (n[k] ?? -1) + 1; dyn[k].instanceMatrix.needsUpdate = true; } },
