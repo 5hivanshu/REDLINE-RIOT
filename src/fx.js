@@ -37,7 +37,7 @@ class Glow extends UnrealBloomPass {
   }
 }
 export function makePost(renderer, scene, camera, quality) {
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: [0, 4, 4][quality] })), v3 = () => ({ value: V(1, 1, 1) });
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: [2, 4, 4][quality] })), v3 = () => ({ value: V(1, 1, 1) });
   const bloom = new Glow(new THREE.Vector2(256, 256), .17, .6, 1.2), occ = quality ? new Occlusion(camera, quality > 1 ? 12 : 8) : null;
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tGlow: { value: null }, uSun: v3(), uRush: { value: 0 }, uAsp: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, tDepth: { value: null }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Matrix4() }, uSunD: v3(), uHaze: v3(), uGlow: v3(), uFog: v3(), uSh: v3(), uHi: v3(), uSat: { value: 1 }, uProj: { value: camera.projectionMatrix }, uT: { value: 0 }, uBox: { value: new THREE.Matrix4() }, uEco: { value: 0 }, uShaft: { value: 0 }, uDof: { value: new THREE.Vector2() } },
@@ -51,13 +51,13 @@ export function makePost(renderer, scene, camera, quality) {
       void main(){ vec2 d=vUv-.5; float l=length(d*vec2(uAsp,1.)),j=r(vUv); vec4 px=texture2D(tDiffuse,vUv); vec3 c=px.rgb;
         { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,vUv+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,vUv-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,vUv+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,vUv-vec2(0.,e.y)).rgb; c=clamp(c+(c*4.-a-b-s-t)*.22,min(c,min(min(a,b),min(s,t))),max(c,max(max(a,b),max(s,t)))); } // crisper edges without halos
         #if FULL
-        vec3 p=P(vUv); float ao=texture2D(tAO,vUv).r;
+        vec3 p=P(vUv); float ao=uEco>1.5?1.:texture2D(tAO,vUv).r;
         if(uDof.y>0.){ // background blur; the subject stays sharp
           vec2 e=vec2(1.5)/uRes; float nz=min(-p.z,min(min(-P(vUv+vec2(e.x,0.)).z,-P(vUv-vec2(e.x,0.)).z),min(-P(vUv+vec2(0.,e.y)).z,-P(vUv-vec2(0.,e.y)).z))),co=clamp((nz-uDof.x)/nz,0.,1.)*uDof.y; vec3 s=c*.05; float w=.05; for(int i=0;i<20;i++){ float q=sqrt((float(i)+.5)/20.)*co,a=float(i)*2.4+j*1.5; vec2 u=vUv+vec2(cos(a)/uAsp,sin(a))*q; float z=-P(u).z,cq=clamp((z-uDof.x)/z,0.,1.)*uDof.y,k=smoothstep(co*.35,co*.75+1e-6,cq); s+=texture2D(tDiffuse,u).rgb*k; w+=k; } c=s/w; }
         c*=mix(1.,ao,1.-smoothstep(1.5,4.,max(c.r,max(c.g,c.b))));
         // Wet road: follow the mirrored ray through the picture and show what it hits. shortcut: only things already on screen reflect, add a mirrored render if that ever looks wrong.
         float wet=clamp(1.-px.a,0.,1.);
-        if(wet>mix(.03,.45,uEco)&&uDof.y<=0.){ vec3 up=vec3(uCam[0].y,uCam[1].y,uCam[2].y),V=normalize(p),wp=(uCam*vec4(p,1.)).xyz; float rg=1.-wet; up=normalize(up+(sin(wp.zxy*vec3(5.1,0.,4.3)+uT*vec3(1.3,0.,1.7))*.006)); vec3 R=reflect(V,up),h; float t=.3,lt=0.,hit=0.; vec2 su=vUv;
+        if(wet>mix(.03,.45,min(1.,uEco))&&uDof.y<=0.){ vec3 up=vec3(uCam[0].y,uCam[1].y,uCam[2].y),V=normalize(p),wp=(uCam*vec4(p,1.)).xyz; float rg=1.-wet; up=normalize(up+(sin(wp.zxy*vec3(5.1,0.,4.3)+uT*vec3(1.3,0.,1.7))*.006)); vec3 R=reflect(V,up),h; float t=.3,lt=0.,hit=0.; vec2 su=vUv;
           for(int i=0;i<SSR;i++){ h=p+R*t; vec4 q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(su.x<0.||su.x>1.||su.y>1.||h.z>-.3) break; float dz=P(su).z-h.z; if(dz>.02&&dz<.5+(t-lt)*1.8){ float t0=t; for(int k=0;k<5;k++){ float m=(lt+t)*.5; h=p+R*m; q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(P(su).z>h.z) t=m; else lt=m; } if(abs(P(su).z-h.z)<.3+t*.08){ hit=1.; break; } t=t0; } lt=t; t*=SSRG; }
           if(hit>0.){ vec3 rc=vec3(0.); float bl=(.003+.05*rg)*min(1.,t*.12); for(int i=0;i<4;i++) rc+=min(texture2D(tDiffuse,su+vec2(0.,(float(i)-1.5+(j-.5)*.5)*bl)).rgb,vec3(6.)); float F=.06+.94*pow(1.-max(0.,dot(-V,up)),4.),ed=smoothstep(0.,.08,min(su.x,1.-su.x))*smoothstep(1.,.9,su.y); c=mix(c,rc*.25,clamp((F*1.7+.22)*wet*1.25,0.,.92)*ed); } }
         // Haze that hugs the ground and glows towards the sun.
@@ -97,7 +97,7 @@ export function makePost(renderer, scene, camera, quality) {
       const u = grade.uniforms; u.uT.value += dt; u.uSun.value.set(p.x * .5 + .5, p.y * .5 + .5, sunVis); u.uSunD.value.copy(SUN); u.uRush.value = rush; u.uAsp.value = camera.aspect; u.tDepth.value = comp.readBuffer.depthTexture; u.uInv.value.copy(camera.projectionMatrixInverse); u.uCam.value.copy(camera.matrixWorld);
       const h = u.uHaze.value, k = hazeC.set(look.haze); h.set(k.r, k.g, k.b); u.uGlow.value.set(...look.glow); u.uFog.value.set(...look.air); u.uSh.value.set(...look.sh); u.uHi.value.set(...look.hi); u.uSat.value = look.sat; u.uShaft.value = look.shaft; u.uDof.value.set(focus, focus ? .016 : 0); comp.render(dt);
     },
-    comp, bloom, grade, set eco(v) { grade.uniforms.uEco.value = v ? 1 : 0; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); },
+    comp, bloom, grade, /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (v > 1 && quality) { occ.enabled = false; Object.assign(grade.material.defines, { SSR: 0, FULL: 5 }); grade.material.needsUpdate = true; } }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); },
   };
 }
 const hazeC = new THREE.Color();

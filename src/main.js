@@ -27,13 +27,15 @@ const veil = (on, t) => { if (t) $('#loadt').textContent = t; $('#load').classLi
 await Promise.all([...['600', '700', 'italic 700'].map(f => document.fonts.load(`${f} 40px "Barlow Condensed"`)), init()]);
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), powerPreference: 'high-performance' }); } catch { stop('No 3D here', 'Your browser has WebGL turned off. Try Chrome or Edge.'); throw new Error('no webgl'); }
 const gpu = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
-const quality = cl(store.get('gfx', coarse ? 0 : /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(tm\) [ab]/i.test(gpu) ? 2 : 1), 0, 2); // built-in graphics start on medium
+const quality = cl(store.get('gfx', coarse ? (navigator.deviceMemory || 8) < 4 ? 0 : 1 : /nvidia|geforce|rtx|radeon (rx|pro)|apple m|arc\(tm\) [ab]/i.test(gpu) ? 2 : 1), 0, 2); // built-in graphics start on medium
 renderer.shadowMap.enabled = quality > 0; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .3, 9000), world = createWorld(scene, renderer, quality), fx = makeFx(scene), efk = createEfk(renderer, scene, cam), post = makePost(renderer, scene, cam, quality);
 const beam = new THREE.SpotLight('#fff1d8', 0, 75, .5, .65, 1.1); const rim = new THREE.SpotLight('#a9c8ff', 0, 40, .7, .8, 1.4); scene.add(beam, beam.target, rim, rim.target); // the player's headlights; in the garage both light the car
 let cfg = sanitize(store.get('car3', { ...stock(CARS.findIndex(c => c.name === 'Vento GT')), name: pick(['Apex', 'Turbo', 'Slipstream', 'Rally Cat']) })), arena = ARENAS.some(a => a.id === store.get('arena2')) ? store.get('arena2') : ARENAS[0].id;
-let eco = false, maxPr = Math.min(devicePixelRatio, [.85, 1, 1.6][quality]), pr = maxPr;
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+// Sharpness is a pixel budget, not a share of the screen: a small phone screen gets its full detail for the same work as a laptop window.
+const budget = () => Math.min(devicePixelRatio, Math.max([.85, 1, 1.6][quality], Math.sqrt([.7e6, 1.25e6, 2.6e6][quality] / (innerWidth * innerHeight))));
+let eco = 0, maxPr = budget(), pr = maxPr, area = innerWidth * innerHeight;
+function resize() { const w = innerWidth, h = innerHeight; if (Math.abs(w * h / area - 1) > .1) { const k = pr / maxPr; area = w * h; maxPr = budget(); pr = maxPr * k; } renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 /* ---------- state ---------- */
@@ -149,18 +151,28 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && race.live && !mine.out && speed(mine) < 12) race.reset(mine); if (!net.role && pre > 3.4 && ['Enter', 'Space'].includes(e.code)) pre = 3.4;
 });
 addEventListener('keyup', e => MAP[e.code] && keys.delete(MAP[e.code])); addEventListener('blur', () => keys.clear());
-for (const b of $('#touch').children) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); au.unlock(); keys.add(k); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => keys.delete(k)); }
+for (const b of document.querySelectorAll('#touch button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); au.unlock(); keys.add(k); b.classList.add('on'); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { keys.delete(k); b.classList.remove('on'); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
+// Steering wheel: it turns by as much as the thumb goes round it, up to TURN degrees each way, and springs back when let go.
+const TURN = 100, wheel = $('#wheel'); let turn = 0, grab = null;
+const setTurn = d => { turn = cl(d, -TURN, TURN); wheel.firstElementChild.style.transform = `rotate(${turn}deg)`; }, letGo = () => { grab = null; wheel.classList.remove('on'); setTurn(0); };
+const around = e => { const r = wheel.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return Math.hypot(x, y) < r.width * .1 ? null : Math.atan2(y, x) * 180 / Math.PI; };
+wheel.addEventListener('pointerdown', e => { e.preventDefault(); if (grab) return; au.unlock(); try { wheel.setPointerCapture(e.pointerId); } catch {} grab = { id: e.pointerId, a: around(e) }; wheel.classList.add('on'); });
+wheel.addEventListener('pointermove', e => { if (e.pointerId !== grab?.id) return; const a = around(e); if (a !== null && grab.a !== null) setTurn(turn + ((a - grab.a + 540) % 360 - 180)); grab.a = a; });
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, e => { if (e.pointerId === grab?.id) letGo(); }); addEventListener('blur', letGo); wheel.addEventListener('contextmenu', e => e.preventDefault());
 $('#item').addEventListener('pointerdown', e => { e.preventDefault(); if (race) race.use(mine); }); $('#sig').addEventListener('pointerdown', e => { e.preventDefault(); if (race) race.ability(mine); }); $('#slam').addEventListener('pointerdown', e => { e.preventDefault(); if (race) slam(); });
 const slam = () => { if (!race.slam(mine) && race.live && !mine.slamCd) pop(mine.tank < .2 ? 'Not enough nitro to slam' : 'Nobody close enough to slam'); };
-const input = () => ({ steer: keys.has('right') - keys.has('left'), gas: keys.has('gas') || coarse && !keys.has('brake') ? 1 : 0, brake: keys.has('brake') ? 1 : 0, drift: keys.has('drift'), nitro: keys.has('nitro') });
+const input = () => ({ steer: cl(keys.has('right') - keys.has('left') + turn / TURN, -1, 1), gas: keys.has('gas') || coarse && !keys.has('brake') && (keys.has('nitro') || keys.has('drift')) ? 1 : 0 /* one thumb works the pedals, so Nitro and Drift keep the gas down */, brake: keys.has('brake') ? 1 : 0, drift: keys.has('drift'), nitro: keys.has('nitro') });
 $('#gl').addEventListener('pointerdown', e => { dragging = true; $('#gl').setPointerCapture(e.pointerId); if (!net.role && pre > 3.4) pre = 3.4; }); $('#gl').addEventListener('pointermove', e => { if (dragging && state === 'menu') { orbit -= e.movementX * .007; orbitV = -e.movementX * .2; } }); for (const n of ['pointerup', 'pointercancel']) $('#gl').addEventListener(n, () => dragging = false);
 $('#gl').addEventListener('wheel', e => { if (state === 'menu') zoom = cl(zoom + e.deltaY * .001, -.35, .5); }, { passive: true }); addEventListener('pointerdown', () => au.unlock());
 
 const click = (s, f) => $(s).addEventListener('click', () => { au.unlock(); au.sfx('click'); f(); });
-click('#solo', solo); click('#host', () => { msg(''); net.host(cfg, arena); drawLobby([]); }); click('#start', hostStart); click('#leave', () => { net.leave(); drawLobby([]); msg(''); }); click('#quit', quit);
+// Phones play sideways: go full screen and turn the picture where the browser allows it (iPhones don't, so there the reminder does the job).
+const upright = matchMedia('(orientation:portrait) and (max-width:600px)'), sideways = async () => { if (!coarse) return; try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch {} };
+click('#flip', sideways); if (!document.documentElement.requestFullscreen) $('#flip').hidden = true;
+click('#solo', () => { sideways(); solo(); }); click('#host', () => { sideways(); msg(''); net.host(cfg, arena); drawLobby([]); }); click('#start', hostStart); click('#leave', () => { net.leave(); drawLobby([]); msg(''); }); click('#quit', quit);
 click('#again', () => { if (!net.role) solo(); else if (net.role === 'host') { net.back(); toMenu(); } });
 click('#copy', async () => { try { await navigator.clipboard.writeText(invite()); $('#copy').textContent = 'Copied'; setTimeout(() => $('#copy').textContent = 'Copy invite link', 1500); } catch { msg(invite()); } });
-$('#joinf').addEventListener('submit', e => { e.preventDefault(); au.unlock(); const c = $('#code').value.trim().toUpperCase(); if (c.length !== 5) return msg('Room codes have 5 characters.'); msg(''); net.join(c, cfg); drawLobby([]); });
+$('#joinf').addEventListener('submit', e => { e.preventDefault(); sideways(); au.unlock(); const c = $('#code').value.trim().toUpperCase(); if (c.length !== 5) return msg('Room codes have 5 characters.'); msg(''); net.join(c, cfg); drawLobby([]); });
 $('#name').value = cfg.name; $('#name').addEventListener('input', e => change({ name: e.target.value }));
 click('#snd', () => { const v = au.toggle(); $('#snd').textContent = v ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', v); });
 $('#gfx').textContent = `Graphics: ${['low', 'medium', 'high'][quality]}`; click('#gfx', () => { if (net.role || race) return msg('Leave the room to change graphics.'); store.set('gfx', (quality + 1) % 3); location.reload(); });
@@ -178,7 +190,7 @@ function hud(dt) {
   const rank = race.rank(), p = rank.indexOf(mine), v = speed(mine) * 3.6;
   if (race.live && !mine.finish) { if (lastPos && race.t > 3 && p + 1 < lastPos) pop(`Passed ${rank[p + 1].cfg.name}`, 'good'); else if (lastPos && race.t > 3 && p + 1 > lastPos) pop(`${rank[p - 1].cfg.name} got past`, 'bad'); lastPos = p + 1; }
   $('#kmh').textContent = Math.round(v); const g = Math.min(6, Math.floor(v / 52)), r = cl((v - g * 52) / 52, 0, 1.15), rp = $('#rpm'); $('#gear').textContent = mine.vx * mine.loc.tx + mine.vz * mine.loc.tz < -2 && keys.has('brake') ? 'R' : g + 1; rp.style.strokeDasharray = `${cl(22 + r * 72, 0, 100)} 200`; rp.classList.toggle('hi', r > .82 || mine.boosting);
-  $('.nit u').style.transform = `scaleX(${mine.tank})`; $('.nit').classList.toggle('full', mine.tank > .98); $('.hp u').style.transform = `scaleX(${Math.max(0, mine.hp) / 100})`; $('.hp').classList.toggle('low', mine.hp < 35); $('#sig u').style.transform = `scaleX(${1 - mine.cool / COOLDOWN[mine.st.ab]})`; $('#sig').classList.toggle('on', !mine.cool); const prey = !mine.slamCd && mine.tank >= .2 && race.live && !mine.out && race.prey(mine); $('#slam u').style.transform = `scaleX(${1 - mine.slamCd / 4})`; $('#slam').classList.toggle('on', !!prey); $('#slam span').textContent = prey ? `Slam ${prey.cfg.name}` : 'Slam';
+  $('.nit u').style.transform = `scaleX(${mine.tank})`; $('.nit').classList.toggle('full', mine.tank > .98); $('[data-k=nitro]').style.setProperty('--t', mine.tank); $('.hp u').style.transform = `scaleX(${Math.max(0, mine.hp) / 100})`; $('.hp').classList.toggle('low', mine.hp < 35); $('#sig u').style.transform = `scaleX(${1 - mine.cool / COOLDOWN[mine.st.ab]})`; $('#sig').classList.toggle('on', !mine.cool); const prey = !mine.slamCd && mine.tank >= .2 && race.live && !mine.out && race.prey(mine); $('#slam u').style.transform = `scaleX(${1 - mine.slamCd / 4})`; $('#slam').classList.toggle('on', !!prey); $('#slam span').textContent = prey ? `Slam ${prey.cfg.name}` : 'Slam';
   if (mine.offer !== offered) { offered = mine.offer; const o = $('#offer'); o.hidden = !offered; if (offered) { o.replaceChildren(...offered.map((k, i) => { const s = SKILLS[k], b = el('button', {}, el('kbd', { textContent: i + 1 }), el('i', { textContent: s.i }), el('b', { textContent: s.n }), el('span', { textContent: s.d })); b.style.setProperty('--c', s.c); b.addEventListener('pointerdown', e => { e.preventDefault(); race?.pick(mine, i); }); return b; })); } }
   $('#wrong').hidden = !(race.live && !mine.out && speed(mine) > 6 && mine.vx * mine.loc.tx + mine.vz * mine.loc.tz < -4); if (race.t > 14) $('#keys').classList.add('off');
   if ((hudT -= dt) > 0) return; hudT = .12; const L = world.track.L;
@@ -208,7 +220,7 @@ function cine(t) { // 0..6.2 s before the countdown: arena, a corner, the grid
 let prev = performance.now(), slow = 0, frames = 0, acc = 0, before = 0, tune = true; const parked = (s, lat, h) => { const q = world.track.at(s, lat), a = q.h + h, up = q.y; return { vis: { x: q.x, y: up, z: q.z, q: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) } }, vx: 0, vz: 0, h: a, steer: 0, wheel: h ? .3 : 0, slot: 0, susp: [0, 0, 0, 0], air: 0, hp: 100 }; };
 function simulate(dt) {
   const was = pre; pre = Math.max(0, pre - dt); const n = Math.ceil(pre); if (pre <= 3 && n !== shownN) { shownN = n; if (n > 0) { big(String(n), 950); world.lights(4 - n); au.sfx('beep'); au.duck(.17); } }
-  if (was > 0 && pre === 0) { race.live = true; big('Go', 1000); world.lights(4); au.sfx('go'); } const i = input(); race.tick(dt, { [mine.id]: i });
+  if (was > 0 && pre === 0) { race.live = true; big('Go', 1000); if (coarse) pop('Hold Gas to drive', 'good'); world.lights(4); au.sfx('go'); } const i = input(); race.tick(dt, { [mine.id]: i });
   for (const c of race.cars) { const v = speed(c); c.braking = c === mine && !mine.finish ? race.live && i.brake > 0 : v < (c.pv ?? v) - 5 * dt; c.pv = v; }
   if (net.role && (sendT -= dt) <= 0) { sendT = .05; net.states(net.role === 'host' ? race.cars.map(c => race.pack(c)) : [race.pack(mine)]); }
 }
@@ -226,13 +238,13 @@ function draw(dt) {
   }
   fx.items(race, clock, dt); world.props(race.props); const p = mine.vis, fx_ = Math.sin(mine.h), fz = Math.cos(mine.h), dark = world.night || world.track.inTunnel(mine.loc.i); beam.position.set(p.x + fx_ * 1.9, p.y + .85, p.z + fz * 1.9); beam.target.position.set(p.x + fx_ * 20, p.y - .4 + mine.loc.slope * 18, p.z + fz * 20); beam.intensity = mix(beam.intensity, dark ? 95 : 0, Math.min(1, dt * 6)); views.get(mine.id).headOn(dark);
 }
-function frame(now) { requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (busy) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
+function frame(now) { requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (busy || coarse && upright.matches && !net.role) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
 function step(dt, raw) {
   let rushT = 0; cam.clearViewOffset(); const start0 = world.track.at(8);
   if (state === 'menu') {
     if (dirty) { dirty = false; const old = show, v = show = buildCar(cfg); scene.add(v.root); v.lights(world.night ? .8 : .25); v.headOn(world.night); if (old) v.done.then(() => old.dispose(), () => old.dispose()); v.done.catch(() => msg('That car didn\'t load. Check your internet.')); }
     show.sync(parked(8, 0, .0), dt, clock); for (const v of lobbyViews) v.sync(parked(4 - v.i * 5, v.i % 2 ? 4.4 : -4.4, 0), dt, clock); if (!dragging) { orbitV += (.09 - orbitV) * Math.min(1, dt * 1.5); orbit += orbitV * dt; }
-    const wide = innerWidth > 900, lit = (l, a, r, h, k) => { l.position.set(start0.x + Math.sin(a) * r, start0.y + h, start0.z + Math.cos(a) * r); l.target.position.set(start0.x, start0.y + .5, start0.z); l.intensity = k; }; lit(beam, orbit + .9, 8, 5, world.night ? 60 : 34); lit(rim, orbit - 1.9, 7, 4, world.night ? 46 : 26);
+    const wide = innerWidth > 900 && !(coarse && innerHeight <= 500), lit = (l, a, r, h, k) => { l.position.set(start0.x + Math.sin(a) * r, start0.y + h, start0.z + Math.cos(a) * r); l.target.position.set(start0.x, start0.y + .5, start0.z); l.intensity = k; }; lit(beam, orbit + .9, 8, 5, world.night ? 60 : 34); lit(rim, orbit - 1.9, 7, 4, world.night ? 46 : 26);
     cam.fov = wide ? 34 : 52; orbitCam(start0.x, start0.y, start0.z, orbit, 8.6 * (1 + zoom) * Math.max(1, cfg.l, cfg.h * .9), 1.15 + zoom, .72); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * .022, innerHeight * .07, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .24, innerWidth, innerHeight); world.update(clock, cam, start0);
   } else {
     if (!race) return; rim.intensity = 0; simulate(dt); if (!race) return; draw(dt); const cinema = pre > 3; document.body.classList.toggle('cine', cinema || !!mine.finish);
@@ -242,7 +254,7 @@ function step(dt, raw) {
   }
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height); efk.update(dt); post.render(dt, rush, world.look, state === 'menu' ? 8.6 * (1 + zoom) + 3.2 : 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null);
   // Trade resolution for smoothness when the machine can't keep up.
-  if (raw < .2) { acc += raw; if (++frames === 45) { const ms = acc / 45 * 1000; if (before && ms > before * .93 && ms < 26) { pr = Math.min(maxPr, pr / .85); tune = false; resize(); } before = 0; if (tune && ms > 21 && !eco) post.eco = eco = true; else if (tune && ms > 21 && pr > .87) { before = ms; pr = Math.max(.85, pr * .85); resize(); } else if (ms > 40 && ++slow === 8 && quality > 0 && !store.get('gfxAuto')) { store.set('gfxAuto', 1); msg('Running slowly? Lower the graphics setting at the top right.'); } frames = acc = 0; } }
+  if (raw < .2) { acc += raw; if (++frames === 45) { const ms = acc / 45 * 1000; if (before && ms > before * .93 && ms < 26) { pr = Math.min(maxPr, pr / .85); tune = false; resize(); } before = 0; const floor = Math.max(.85, maxPr * .72); if (tune && ms > 21 && !eco) post.eco = eco = 1; else if (tune && ms > 21 && pr > floor * 1.02) { before = ms; pr = Math.max(floor, pr * .85); resize(); } else if (ms > 30 && eco < 2) post.eco = eco = 2; else if (ms > 40 && ++slow === 8 && quality > 0 && !store.get('gfxAuto')) { store.set('gfxAuto', 1); msg('Running slowly? Lower the graphics setting at the top right.'); } frames = acc = 0; } }
 }
 
 drawGarage(); drawCard(); drawArenas(); await setArena(arena); $('#menu').hidden = false; requestAnimationFrame(frame);
