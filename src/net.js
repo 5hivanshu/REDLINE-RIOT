@@ -5,7 +5,7 @@ import { sanitize } from './cfg.js';
 import { MAX } from './race.js';
 import { ARENAS } from './arenas.js';
 
-const PRE = 'redline-riot-v2-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PRE = 'redline-riot-v3-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WHY = { 'peer-unavailable': 'No room with that code. Check it with your friend.', network: 'Can\'t reach the matchmaking server. Check your internet.', 'server-error': 'Matchmaking server is having a moment. Try again.', 'browser-incompatible': 'This browser can\'t do online play. Try Chrome or Edge.' };
 
 const QUIET = 20000, SOON = 15000; // ms of silence before someone counts as gone (a phone building an arena can be silent for a while), and the longest wait for a room

@@ -32,8 +32,8 @@ function lane(r, c, k, far) {
 }
 /** Riot Mode is ready: is this a good moment for this driver? */
 function riotNow(r, c, foe) {
-  const a = c.ai, T = r.track, left = r.laps * T.L - c.prog, open = a.k < .004 && a.vmax > 55, near = foe && hypot(foe.x - c.x, foe.z - c.z) < 20; if (left < 250) return false; if (left < 900) return open || near;
-  const want = { foe: near, straight: open, guard: near && foe.prog < c.prog || c.hp < 45 && near, weak: near && (foe.hp < 60 || open), any: open || near }[a.mind.riot]; return want || (a.held = (a.held || 0) + 1) > 14; // nobody sits on it for ever
+  const a = c.ai, T = r.track, left = r.laps * T.L - c.prog, open = a.k < .004 && a.vmax > 55, near = foe && hypot(foe.x - c.x, foe.z - c.z) < 20; a.held = (a.held || 0) + 1; if (left < 250 || a.held < 2) return false; if (left < 900) return open || near; // never the moment it is ready
+  const want = { foe: near, straight: open, guard: near && foe.prog < c.prog || c.hp < 45 && near, weak: near && (foe.hp < 60 || open), any: open || near }[a.mind.riot]; return want || a.held > 6; // nobody sits on it for ever
 }
 export function think(r, c, target) {
   const T = r.track, a = c.ai, dt = r.H, v = speed(c), n = floor(c.s / T.DS), gap = target - c.prog, band = cl(gap / 260, -.09, .1), m = a.mind ??= MINDS[mindOf(c)]; a.t -= dt; if (a.t < 0) { a.t = 1 + rnd() * 2.5; a.wob = (rnd() - .5) * 5; }

@@ -39,7 +39,7 @@ test('every skill and signature runs, shields block, wrecks recover', () => {
 });
 test('state packets round-trip and junk is ignored', () => {
   const mk = l => new Race(T, [newCar(0, { body: 1 }, 0, l === 0), newCar(1, { body: 2 }, 1, l === 1)]), a = mk(0), b = mk(1); a.cars[0].vx = 5; b.unpack(a.pack(a.cars[0])); assert.equal(b.cars[0].net.vx, 5); b.live = true; run(b, 1, {});
-  for (const j of [null, [1], Array(15).fill(NaN), Array(15).fill(0), 'x', { length: 15 }]) b.unpack(j); b.unpack([1, ...Array(14).fill(1)]); assert.equal(b.cars[1].net, null, 'cannot overwrite a local car');
+  for (const j of [null, [1], Array(17).fill(NaN), Array(17).fill(0), 'x', { length: 17 }]) b.unpack(j); b.unpack([1, ...Array(16).fill(1)]); assert.equal(b.cars[1].net, null, 'cannot overwrite a local car');
   for (const e of [{ k: 'constructor', id: 0 }, { k: '__proto__', id: 0 }, { k: 'hit', id: 0, d: [NaN], a: 9 }, { k: 7, id: 0 }, { k: 'grapple', id: 0, to: 'x' }]) b.event(e); a.free(); b.free();
 });
 test('a slam hurts the rival more than you, and a wreck pays the attacker', () => {
