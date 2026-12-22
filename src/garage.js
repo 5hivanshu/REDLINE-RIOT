@@ -11,13 +11,21 @@ import { buildKit, buildMeme, buildTop, buildWheel, std, C } from './cars.js';
 
 const { PI, min, max, hypot, abs, sin, exp } = Math, loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache = new Map(), base = import.meta.env.BASE_URL;
 /** Loads a model once and flattens it to {body: [[geometry, role]], wheels: [...4]}, in metres. */
+/** The files store surface directions in coarse steps, which shows as ragged highlights on glossy paint. Rebuild them from the shape, then even them out; real creases stay (anything turning more than ~14 degrees). */
+export function smooth(geo) {
+  const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array, n = N.length / 3, id = new Uint32Array(n), seen = new Map(), S = 2e3;
+  for (let i = 0; i < n; i++) { const o = i * 3, k = `${Math.round(P[o] * S)},${Math.round(P[o + 1] * S)},${Math.round(P[o + 2] * S)},${Math.round(N[o] * 5)},${Math.round(N[o + 1] * 5)},${Math.round(N[o + 2] * 5)}`; let j = seen.get(k); if (j === undefined) seen.set(k, j = i); id[i] = j; } // copies of one point act as one
+  const step = add => { const A = new Float32Array(N.length); for (let t = 0; t < I.length; t += 3) add(A, id[I[t]] * 3, id[I[t + 1]] * 3, id[I[t + 2]] * 3); for (let i = 0; i < n; i++) { const o = i * 3, q = id[i] * 3, l = Math.hypot(A[q], A[q + 1], A[q + 2]); if (l > 1e-12 && (A[q] * N[o] + A[q + 1] * N[o + 1] + A[q + 2] * N[o + 2]) / l > .97) { A[q] /= l; A[q + 1] /= l; A[q + 2] /= l; for (let c = 0; c < 3; c++) N[o + c] = A[q + c]; } } };
+  step((A, a, b, c) => { const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1; for (const q of [a, b, c]) if ((x * N[q] + y * N[q + 1] + z * N[q + 2]) / l > .97) { A[q] += x; A[q + 1] += y; A[q + 2] += z; } });
+  for (let k = 0; k < 3; k++) step((A, a, b, c) => { for (const [p, q] of [[a, b], [b, c], [c, a], [b, a], [c, b], [a, c]]) { const d = N[p] * N[q] + N[p + 1] * N[q + 1] + N[p + 2] * N[q + 2]; for (let i = 0; i < 3; i++) A[p + i] += N[p + i] + (d > .97 ? N[q + i] : N[p + i]); } });
+}
 export function model(id, lod) {
   const key = id + (lod ? '.lod' : ''); if (cache.has(key)) return cache.get(key);
   const p = loader.loadAsync(`${base}cars/${key}.glb`).then(g => {
     const out = { body: [], wheels: [[], [], [], []] }; g.scene.updateMatrixWorld(true);
     g.scene.traverse(m => {
       if (!m.isMesh) return; const geo = new THREE.BufferGeometry(), src = m.geometry; for (const k of ['position', 'normal', 'color']) { const a = src.attributes[k]; if (!a) continue; const n = k === 'color' ? 3 : a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); geo.setAttribute(k, new THREE.BufferAttribute(f, n)); }
-      geo.setIndex(src.index); geo.applyMatrix4(m.matrixWorld); let o = m; while (o.parent && !/^(body|w\d)$/.test(o.name)) o = o.parent; (o.name[0] === 'w' ? out.wheels[+o.name[1]] : out.body).push([geo, m.material.name]);
+      geo.setIndex(src.index); geo.applyMatrix4(m.matrixWorld); if (!lod && /paint/.test(m.material.name)) smooth(geo); let o = m; while (o.parent && !/^(body|w\d)$/.test(o.name)) o = o.parent; (o.name[0] === 'w' ? out.wheels[+o.name[1]] : out.body).push([geo, m.material.name]);
     }); return out;
   }).catch(e => { cache.delete(key); throw e; }); cache.set(key, p); return p;
 }

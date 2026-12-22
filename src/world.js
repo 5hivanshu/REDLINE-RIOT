@@ -64,10 +64,11 @@ const land = {
   harbor: { f(x, z) { return x < -86 || z < -520 ? -8 : 3.2; } },
 };
 
+const shX = new THREE.Vector3(), shY = new THREE.Vector3();
 export function createWorld(scene, renderer, quality) {
   uN.value = bakeNoise(); let G = null, anim = [], T, lamps = [], cells = [], dyn = {}, L = null, cube = null, sky = null, pmrem = null, carRt = null, current = '';
   const D = new THREE.Object3D(), col = new THREE.Color(), dens = [.35, .75, 1][quality];
-  scene.fog = new THREE.FogExp2('#fff', .001); const hemi = new THREE.HemisphereLight('#fff', '#fff', 1), sun = new THREE.DirectionalLight('#fff', 1); sun.castShadow = quality > 0; sun.shadow.mapSize.setScalar(quality > 1 ? 2048 : 1536); const sc = sun.shadow.camera; sc.left = sc.bottom = -62; sc.right = sc.top = 62; sc.near = 10; sc.far = 640; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(hemi, sun, sun.target);
+  scene.fog = new THREE.FogExp2('#fff', .001); const hemi = new THREE.HemisphereLight('#fff', '#fff', 1), sun = new THREE.DirectionalLight('#fff', 1); sun.castShadow = quality > 0; sun.shadow.mapSize.setScalar(2048); const sc = sun.shadow.camera; sc.left = sc.bottom = -62; sc.right = sc.top = 62; sc.near = 10; sc.far = 640; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(hemi, sun, sun.target);
   const add = (g, m, o = {}) => { const x = new THREE.Mesh(g, m); x.receiveShadow = o.rs ?? true; x.castShadow = !!o.cs; if (o.p) x.position.set(...o.p); if (o.r) x.rotation.set(...o.r); (o.to || G).add(x); return x; };
   const inst = (g, m, list, o = {}) => {
     if (!list.length) return []; if (o.cell) { const by = {}; for (const l of list) (by[`${floor(l.x / o.cell)},${floor(l.z / o.cell)}`] ??= []).push(l); return Object.values(by).flatMap(l => inst(g, m, l, { ...o, cell: 0 })); }
@@ -313,7 +314,8 @@ export function createWorld(scene, renderer, quality) {
 
   const tgt = V3(); function update(t, cam, focus) {
     if (!G) return; time.value = t; for (const f of anim) f(t, cam); const p = cam.position; for (const c of cells) { const d = hypot(c.c.x - p.x, c.c.z - p.z); c.m.visible = d < c.far && d >= c.near; }
-    const g = 124 / sun.shadow.mapSize.x * 4; tgt.set(Math.round(focus.x / g) * g, Math.round(focus.y / g) * g, Math.round(focus.z / g) * g); sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(SUN, 320);
+    // Move the shadow map in whole texels of its own grid, or every shadow edge crawls while you drive.
+    const g = 124 / sun.shadow.mapSize.x; shX.set(SUN.z, 0, -SUN.x).normalize(); shY.crossVectors(SUN, shX); const a = shX.dot(focus), b = shY.dot(focus); tgt.copy(focus).addScaledVector(shX, Math.round(a / g) * g - a).addScaledVector(shY, Math.round(b / g) * g - b); sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(SUN, 320);
   }
   return {
     load, update, sun, get track() { return T; }, get id() { return current; }, get night() { return !!L?.night; }, get look() { return L; },

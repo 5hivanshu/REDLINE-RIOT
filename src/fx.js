@@ -44,12 +44,18 @@ export function makePost(renderer, scene, camera, quality) {
     vertexShader: VERT,
     fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse,tAO,tGlow; uniform vec3 uSun,uSunD,uHaze,uGlow,uFog,uSh,uHi; uniform float uRush,uAsp,uSat,uShaft; uniform vec2 uRes,uDof; uniform mat4 uCam,uProj,uBox; uniform float uT,uEco;
       float r(vec2 p){ return fract(52.9829189*fract(dot(floor(p*uRes),vec2(.06711056,.00583715)))); }
+      float L(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); } vec3 T(vec2 u){ vec3 c=max(texture2D(tDiffuse,u).rgb,0.); return c/(1.+L(c)); }
       #if FULL
       ${DEPTH} float open(vec2 u){ return step(.99998,texture2D(tDepth,u).x)*step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); }
-      float own(vec2 u){ vec3 q=(uBox*vec4(P(u),1.)).xyz; return step(abs(q.x),1.5)*step(abs(q.z),3.1)*step(.07,q.y)*step(q.y,2.6); } // is this the player's car?
+      float mine(vec3 v){ vec3 q=(uBox*vec4(v,1.)).xyz; return step(abs(q.x),1.5)*step(abs(q.z),3.1)*step(.07,q.y)*step(q.y,2.6); } float own(vec2 u){ return mine(P(u)); } // is this the player's car?
       #endif
       void main(){ vec2 d=vUv-.5; float l=length(d*vec2(uAsp,1.)),j=r(vUv); vec4 px=texture2D(tDiffuse,vUv); vec3 c=px.rgb;
-        { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,vUv+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,vUv-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,vUv+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,vUv-vec2(0.,e.y)).rgb; c=clamp(c+(c*4.-a-b-s-t)*.22,min(c,min(min(a,b),min(s,t))),max(c,max(max(a,b),max(s,t)))); } // crisper edges without halos
+        { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,vUv+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,vUv-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,vUv+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,vUv-vec2(0.,e.y)).rgb; 
+          // Smooth jagged edges (bright trim against dark road is what multisampling misses), sharpen everything else.
+          vec2 o=.5/uRes; vec3 A=T(vUv-o),B=T(vUv+vec2(o.x,-o.y)),C=T(vUv+vec2(-o.x,o.y)),E=T(vUv+o); float la=L(A),lb=L(B),lc=L(C),le=L(E),lm=L(c/(1.+L(c))),lo=min(lm,min(min(la,lb),min(lc,le))),hi=max(lm,max(max(la,lb),max(lc,le))),ed=smoothstep(.05,.16,hi-lo);
+          vec3 sh=clamp(c+(c*4.-a-b-s-t)*.24,min(c,min(min(a,b),min(s,t))),max(c,max(max(a,b),max(s,t))));
+          if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; vec3 n=.5*(T(vUv-g/6.)+T(vUv+g/6.)),w=n*.5+.25*(T(vUv-g*.5)+T(vUv+g*.5)); float lw=L(w); if(lw<lo||lw>hi) w=n; w/=max(.02,1.-L(w)); sh=mix(sh,w,ed); }
+          c=sh; }
         #if FULL
         vec3 p=P(vUv); float ao=uEco>1.5?1.:texture2D(tAO,vUv).r;
         if(uDof.y>0.){ // background blur; the subject stays sharp
@@ -58,8 +64,8 @@ export function makePost(renderer, scene, camera, quality) {
         // Wet road: follow the mirrored ray through the picture and show what it hits. shortcut: only things already on screen reflect, add a mirrored render if that ever looks wrong.
         float wet=clamp(1.-px.a,0.,1.);
         if(wet>mix(.03,.45,min(1.,uEco))&&uDof.y<=0.){ vec3 up=vec3(uCam[0].y,uCam[1].y,uCam[2].y),V=normalize(p),wp=(uCam*vec4(p,1.)).xyz; float rg=1.-wet; up=normalize(up+(sin(wp.zxy*vec3(5.1,0.,4.3)+uT*vec3(1.3,0.,1.7))*.006)); vec3 R=reflect(V,up),h; float t=.3,lt=0.,hit=0.; vec2 su=vUv;
-          for(int i=0;i<SSR;i++){ h=p+R*t; vec4 q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(su.x<0.||su.x>1.||su.y>1.||h.z>-.3) break; float dz=P(su).z-h.z; if(dz>.02&&dz<.5+(t-lt)*1.8){ float t0=t; for(int k=0;k<5;k++){ float m=(lt+t)*.5; h=p+R*m; q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(P(su).z>h.z) t=m; else lt=m; } if(abs(P(su).z-h.z)<.3+t*.08){ hit=1.; break; } t=t0; } lt=t; t*=SSRG; }
-          if(hit>0.){ vec3 rc=vec3(0.); float bl=(.003+.05*rg)*min(1.,t*.12); for(int i=0;i<4;i++) rc+=min(texture2D(tDiffuse,su+vec2(0.,(float(i)-1.5+(j-.5)*.5)*bl)).rgb,vec3(6.)); float F=.06+.94*pow(1.-max(0.,dot(-V,up)),4.),ed=smoothstep(0.,.08,min(su.x,1.-su.x))*smoothstep(1.,.9,su.y); c=mix(c,rc*.25,clamp((F*1.7+.22)*wet*1.25,0.,.92)*ed); } }
+          for(int i=0;i<SSR;i++){ if(uEco>1.5) break; h=p+R*t; vec4 q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(su.x<0.||su.x>1.||su.y>1.||h.z>-.3) break; vec3 at=P(su); if(mine(at)>.5) break; float dz=at.z-h.z; /* nothing is seen through the player's own car */ if(dz>.02&&dz<.4+(t-lt)*1.3){ float t0=t; for(int k=0;k<5;k++){ float m=(lt+t)*.5; h=p+R*m; q=uProj*vec4(h,1.); su=q.xy/q.w*.5+.5; if(P(su).z>h.z) t=m; else lt=m; } if(abs(P(su).z-h.z)<.2+t*.05&&texture2D(tDiffuse,su).a>.97){ hit=smoothstep(60.,25.,t); break; } t=t0; } lt=t; t*=SSRG; }
+          if(hit>0.){ vec3 rc=vec3(0.); float bl=(.003+.05*rg)*min(1.,t*.12); for(int i=0;i<6;i++) rc+=min(texture2D(tDiffuse,su+vec2(0.,(float(i)-2.5+(j-.5)*.4)*bl*.7)).rgb,vec3(1.1)); float F=.06+.94*pow(1.-max(0.,dot(-V,up)),4.),ed=smoothstep(0.,.08,min(su.x,1.-su.x))*smoothstep(1.,.9,su.y); c=mix(c,rc/6.,clamp((F*2.+.05)*wet*1.25,0.,.92)*ed*hit); } }
         // Haze that hugs the ground and glows towards the sun.
         float D=length(p); vec3 rd=mat3(uCam)*(p/D); float sky=step(.99998,texture2D(tDepth,vUv).x); D=mix(D,2600.,sky); float t=clamp(rd.y*uFog.y*D,-6.,60.),f=uFog.x*exp(-max(0.,uCam[3].y-uFog.z)*uFog.y)*D*(abs(t)>1e-3?(1.-exp(-t))/t:1.),sd=max(dot(rd,uSunD),0.); vec3 fc=uHaze+uGlow*(pow(sd,5.)*.42+pow(sd,40.)*.7); c=mix(c,fc,(1.-exp(-f))*mix(1.,.8,sky));
         #endif
@@ -74,7 +80,7 @@ export function makePost(renderer, scene, camera, quality) {
           #endif
           c=mix(c,a/8.,bl); }
         #if FULL
-        if(uSun.z>.01){ vec2 s=uSun.xy-vUv; float g=0.,o=0.; for(int i=0;i<FULL;i++) g+=open(vUv+s*(float(i)+j)/float(FULL)*.92); g/=float(FULL); float sl=length(s*vec2(uAsp,1.)); c+=uGlow*g*g*uShaft*uSun.z*exp(-sl*1.7);
+        if(uSun.z>.01){ vec2 s=uSun.xy-vUv; float g=0.,o=0.; float ns=uEco>1.5?5.:float(FULL); for(int i=0;i<FULL;i++){ if(float(i)>=ns) break; g+=open(vUv+s*(float(i)+j)/ns*.92); } g/=ns; float sl=length(s*vec2(uAsp,1.)); c+=uGlow*g*g*uShaft*uSun.z*exp(-sl*1.7);
           for(int i=0;i<4;i++) o+=open(uSun.xy+vec2(cos(float(i)*1.57),sin(float(i)*1.57)*uAsp)*.008); o*=uSun.z*.25*min(1.,uShaft*3.); vec2 q=d*vec2(uAsp,1.),h=(uSun.xy-.5)*vec2(uAsp,1.); float gh=smoothstep(.09,.07,length(q+h*.45))*.05+smoothstep(.045,.03,length(q+h*.8))*.09+smoothstep(.17,.16,length(q+h*1.25))*smoothstep(.12,.16,length(q+h*1.25))*.05; c+=uGlow*o*(exp(-abs(s.y)*130.)*exp(-abs(s.x)*2.6)*.5+gh+exp(-sl*9.)*.5); }
         #endif
         c*=1.-smoothstep(.45,1.25,l)*.55; c=pow(max(c,0.)*5.5,vec3(1.14))*.1818; float lu=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(lu),c,uSat),0.)*mix(uSh,uHi,smoothstep(.015,.45,lu));
@@ -85,7 +91,7 @@ export function makePost(renderer, scene, camera, quality) {
 }`, defines: undefined,
   });
   grade.uniforms.tGlow.value = bloom.renderTargetsHorizontal[0].texture; if (occ) grade.uniforms.tAO.value = occ.b.texture; // ShaderPass clones its uniforms and drops render-target textures
-  grade.material.defines = { FULL: [0, 10, 24][quality], SSR: [0, 16, 28][quality], SSRG: ['1.', '1.36', '1.2'][quality] }; if (quality) for (const t of [comp.renderTarget1, comp.renderTarget2]) t.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  grade.material.defines = { FULL: [0, 10, 24][quality], SSR: [0, 20, 30][quality], SSRG: ['1.', '1.3', '1.19'][quality] }; if (quality) for (const t of [comp.renderTarget1, comp.renderTarget2]) t.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   comp.addPass(new RenderPass(scene, camera)); if (occ) comp.addPass(occ); comp.addPass(bloom); comp.addPass(grade);
   const p = V(), f = V(); let sunVis = 0;
   return {
@@ -97,7 +103,7 @@ export function makePost(renderer, scene, camera, quality) {
       const u = grade.uniforms; u.uT.value += dt; u.uSun.value.set(p.x * .5 + .5, p.y * .5 + .5, sunVis); u.uSunD.value.copy(SUN); u.uRush.value = rush; u.uAsp.value = camera.aspect; u.tDepth.value = comp.readBuffer.depthTexture; u.uInv.value.copy(camera.projectionMatrixInverse); u.uCam.value.copy(camera.matrixWorld);
       const h = u.uHaze.value, k = hazeC.set(look.haze); h.set(k.r, k.g, k.b); u.uGlow.value.set(...look.glow); u.uFog.value.set(...look.air); u.uSh.value.set(...look.sh); u.uHi.value.set(...look.hi); u.uSat.value = look.sat; u.uShaft.value = look.shaft; u.uDof.value.set(focus, focus ? .016 : 0); comp.render(dt);
     },
-    comp, bloom, grade, /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (v > 1 && quality) { occ.enabled = false; Object.assign(grade.material.defines, { SSR: 0, FULL: 5 }); grade.material.needsUpdate = true; } }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); },
+    comp, bloom, grade, /** 1 = reflect only real puddles; 2 = drop reflections, soft shading and most sun-shaft samples */ set eco(v) { grade.uniforms.uEco.value = v; if (occ) occ.enabled = v < 2; }, resize(w, h, pr) { grade.uniforms.uRes.value.set(w * pr, h * pr); comp.setPixelRatio(pr); comp.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); },
   };
 }
 const hazeC = new THREE.Color();
@@ -125,7 +131,7 @@ export function makeFx(scene) {
     update(car, dt, T) {
       this.on += ((car.boosting ? 1 : 0) - this.on) * Math.min(1, dt * 5); this.mesh.visible = this.on > .02 || this.pts.some(p => p.a > .02); const q = this.pts, a = at(car, .62, .62, -2.1), b = at(car, -.62, .62, -2.1);
       if (!q.length || Math.hypot(q[0].a0[0] - a[0], q[0].a0[2] - a[2]) > 1) { if (q.length && Math.hypot(q[0].a0[0] - a[0], q[0].a0[2] - a[2]) > 25) q.length = 0; q.unshift({ a0: a, b0: b, a: this.on }); if (q.length > TN) q.pop(); }
-      if (!this.mesh.visible) return; for (let s = 0; s < 2; s++) for (let i = 0; i < TN; i++) { const e = q[Math.min(i, q.length - 1)], w = i ? (s ? e.b0 : e.a0) : s ? b : a, t = i / (TN - 1), h = .06 + .16 * (1 - t), al = i < q.length ? e.a * (1 - t) ** 1.6 * .6 : 0, o = s * TN + i; this.p.set([w[0], w[1] - h, w[2], w[0], w[1] + h, w[2]], o * 6); COLS[this.style](t, T).multiplyScalar(3); this.c.set([c.r, c.g, c.b, al, c.r, c.g, c.b, al], o * 8); }
+      if (!this.mesh.visible) return; for (let s = 0; s < 2; s++) for (let i = 0; i < TN; i++) { const e = q[Math.min(i, q.length - 1)], w = i ? (s ? e.b0 : e.a0) : s ? b : a, t = i / (TN - 1), h = .06 + .16 * (1 - t), al = i < q.length ? e.a * (1 - t) ** 1.6 * .6 * Math.min(1, (q.length - 1 - i) / 8) : 0, o = s * TN + i; this.p.set([w[0], w[1] - h, w[2], w[0], w[1] + h, w[2]], o * 6); COLS[this.style](t, T).multiplyScalar(3); this.c.set([c.r, c.g, c.b, al, c.r, c.g, c.b, al], o * 8); }
       this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.color.needsUpdate = true;
     }
     dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
