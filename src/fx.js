@@ -189,10 +189,10 @@ export function makeFx(scene) {
     },
     sparks(x, y, z, n = 14, col = '#ffb347', v = 9) { for (let i = 0; i < n; i++) spawn(x, y, z, R(v), rnd() * v * .8, R(v), { life: .25 + rnd() * .5, s: .07 + rnd() * .07, c: col, k: 9, g: 22, drag: .5 }); },
     debris(car, d, n) { const p = at(car, d[0] * 1.1, .5 + d[1] * .3, d[2] * 2.1), w = rot(car.vis.q, d[0], 0, d[2]); for (let i = 0; i < n; i++) spawn(...p, car.vx * .5 + w[0] * 3 + R(5), 2 + rnd() * 5, car.vz * .5 + w[2] * 3 + R(5), { life: 1 + rnd(), s: .1 + rnd() * .12, c: ['#1a1b1d', car.cfg.paint, '#9aa0a6'][i % 3], a: 1, k: .8, g: 17, drag: .2 }); api.sparks(...p, n * 2, '#ffb347', 6 + n * .3); },
-    boom(x, y, z) { // white flash, rolling fireball, burning scraps, then a tall column of smoke
-      for (let i = 0; i < 3; i++) spawn(x, y + 1.2, z, 0, 0, 0, { life: .1 + i * .05, s: 9 - i * 2, c: '#ffd9a0', k: 1.5 - i * .4 });
+    boom(x, y, z, k = 1) { /* k = how much fire: less when you are about to drive through it */ // white flash, rolling fireball, burning scraps, then a tall column of smoke
+      for (let i = 0; i < 3; i++) spawn(x, y + 1.2, z, 0, 0, 0, { life: .1 + i * .05, s: (9 - i * 2) * k, c: '#ffd9a0', k: 1.5 - i * .4 });
       for (let i = 0; i < 14; i++) spawn(x + R(1.4), y + 1, z + R(1.4), R(3.4), 3.5 + rnd() * 6, R(3.4), { life: 2.2 + rnd() * 1.8, s: 1.6, grow: 5, c: i % 3 ? '#262322' : '#4a3a30', a: .7, k: .8, drag: 1 });
-      for (let i = 0; i < 30; i++) { const a = rnd() * 6.28, v = 3 + rnd() * 9; spawn(x + Math.cos(a) * .6, y + .5 + rnd(), z + Math.sin(a) * .6, Math.cos(a) * v, 1.5 + rnd() * 10, Math.sin(a) * v, { life: .8 + rnd() * 1.1, s: 1, grow: 3.6 + rnd() * 1.6, c: '#fff', drag: 2.7, n: 1 }); }
+      for (let i = 0; i < 30 * k; i++) { const a = rnd() * 6.28, v = 3 + rnd() * 9; spawn(x + Math.cos(a) * .6, y + .5 + rnd(), z + Math.sin(a) * .6, Math.cos(a) * v, 1.5 + rnd() * 10, Math.sin(a) * v, { life: (.8 + rnd() * 1.1) * (.4 + .6 * k), s: 1, grow: (3.6 + rnd() * 1.6) * k, c: '#fff', drag: 2.7, n: 1 }); }
       for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; spawn(x + Math.cos(a), y + .2, z + Math.sin(a), Math.cos(a) * 17, .5 + rnd(), Math.sin(a) * 17, { life: 1.1 + rnd() * .6, s: .9, grow: 3.4, c: '#8a7d70', a: .3, k: .8, drag: 2.4 }); } // dust driven out along the road
             for (let i = 0; i < 16; i++) spawn(x, y + 1, z, R(13), 6 + rnd() * 11, R(13), { life: 1 + rnd(), s: .13, c: '#ff8a2a', k: 4, g: 15, drag: .3, fl: 1 });
       api.sparks(x, y + 1, z, 60, '#ffc060', 19); api.puff(x, y, z, '#6a5f55', 20); ring(x, y, z, '#ff8a3a', 17, .5); ring(x, y + .2, z, '#fff0d8', 9, .28); },

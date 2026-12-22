@@ -15,6 +15,7 @@ const P = {
   titan: '<path class="f" d="M7 7h10l4 13H3z"/><path d="M9 7a3 3 0 1 1 6 0"/>',
   well: '<ellipse cx="12" cy="12" rx="10" ry="4"/><circle class="f" cx="12" cy="12" r="3.200"/><path d="M12 2v3.500M12 18.500V22"/>',
   blaze: '<path class="f" d="M12 2c1 4 6 6.500 6 12a6 6 0 0 1-12 0c0-2.500 1.200-4 2.500-5.500.3 1.800 1 2.700 2 3C9.800 8.500 10.500 5 12 2z"/>',
+  riot: '<path class="f" d="M12 1.500 14.500 8 21 6l-3 6 4.500 4.500-6.500.500L14 23l-3-5-6.500 3L6 14.500 1.500 11 8 9.500z"/>',
   slam: '<path d="M2 12h12M10 7l5 5-5 5"/><path class="f" d="m19 3 1 5 3-1-2 5 2 5-3-1-1 5-2-5z"/>',
   orb: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/>',
   on: '<path class="f" d="M3 9h4l5-5v16l-5-5H3z"/><path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', off: '<path class="f" d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 5 6M21 9l-5 6"/>',

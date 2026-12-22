@@ -6,14 +6,14 @@ export const zonesOf = d => { const l = hypot(d[0], d[2]) || 1, x = d[0] / l, z 
 /** Pieces in the air, shared by all cars, so there is a limit however many are wrecked at once. */
 export function createScraps(scene, most = 40) {
   const list = []; const s = {
-    list, most, ground: () => 0, onLand: () => {},
+    list, most, /** Road height at x, z; the third argument is the piece, to keep a hint on. */ ground: () => 0, onLand: () => {},
     /** o keeps its shape and place and flies on with the car's speed plus a push. back() runs when it is gone. */
     throw(o, v, life = 2.4, back = () => {}) { if (list.length >= s.most) { const x = list.shift(); x.o.visible = false; x.back(); } scene.attach(o); o.visible = true; list.push({ o, vx: v[0], vy: v[1], vz: v[2], wx: R(9), wy: R(6), wz: R(9), t: life, back, n: 0 }); },
     /** Take a piece out of the air, because its car is whole again. */
     drop(o) { const i = list.findIndex(x => x.o === o); if (i >= 0) list.splice(i, 1); },
     tick(dt) {
       for (let i = list.length; i--;) { const x = list[i], p = x.o.position; x.t -= dt; if (x.t <= 0) { list.splice(i, 1); x.o.visible = false; x.back(); continue; } x.vy -= 17 * dt; p.x += x.vx * dt; p.y += x.vy * dt; p.z += x.vz * dt; x.o.rotation.x += x.wx * dt; x.o.rotation.y += x.wy * dt; x.o.rotation.z += x.wz * dt;
-        const g = s.ground(p.x, p.z, p.y) + .1; if (p.y < g && x.vy < 0) { p.y = g; if (x.vy < -3 && x.n++ < 4) s.onLand(p, min(1, -x.vy / 12)); x.vy *= -.36; x.vx *= .66; x.vz *= .66; x.wx *= .5; x.wy *= .6; x.wz *= .5; } if (x.t < .35) x.o.scale.multiplyScalar(max(.01, 1 - dt * 7)); }
+        const g = s.ground(p.x, p.z, x) + .1; if (p.y < g && x.vy < 0) { p.y = g; if (x.vy < -3 && x.n++ < 4) s.onLand(p, min(1, -x.vy / 12)); x.vy *= -.36; x.vx *= .66; x.vz *= .66; x.wx *= .5; x.wy *= .6; x.wz *= .5; } if (x.t < .35) x.o.scale.multiplyScalar(max(.01, 1 - dt * 7)); }
     },
     clear() { for (const x of list.splice(0)) { x.o.visible = false; x.back(); } },
   }; return s;

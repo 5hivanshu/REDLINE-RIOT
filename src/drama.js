@@ -65,9 +65,9 @@ export function createDrama(scene, fx, lamp) {
       const fx_ = sin(c.h), fz = cos(c.h), p = { x: c.x, y: c.loc.y, z: c.z, fx: fx_, fz, b: d => [c.x - fx_ * d, c.z - fz * d] }; ABILITY[k]?.(c, p); glow(p.x, p.y, p.z, color, big ? 11 : 7, .6, { car: c }); if (me) { flash(p.x, p.y, p.z, color, big ? 480 : 260); wash(color, big ? .3 : .16); }
     },
     blast(x, y, z, near, car) {
-      fx.boom(x, y, z); flash(x, y, z, '#ff9a4a', 1000); glow(x, y, z, '#ff7a2a', 17, 1.1); if (near > .2) { ripple(x, y, z, .05 * near, .65); wash('#ff8a3a', .35 * near); }
-      wreckage(x, y, z, car?.vx || 0, car?.vz || 0, car?.cfg.paint || '#5a5f66', lite ? 9 : 16);
-      for (const t of [.16, .34]) after(t, () => { const q = x + R(2.4), w = z + R(2.4); many(10, () => S(q + R(.7), y + 1 + rnd(), w + R(.7), R(6), 4 + rnd() * 8, R(6), { life: .7 + rnd() * .7, s: .9, grow: 3, c: '#fff', drag: 2.4, n: 1 })); fx.sparks(q, y + 1, w, 22 * some | 0, '#ffc060', 15); lit = max(lit, 600); });
+      const k = near > .5 && near < 1 ? .5 : 1; fx.boom(x, y, z, k); flash(x, y, z, '#ff9a4a', 1000 * k); glow(x, y, z, '#ff7a2a', 17, 1.1); if (near > .2) { ripple(x, y, z, .05 * near, .65); wash('#ff8a3a', .35 * near * k); }
+      wreckage(x, y, z, car?.vx || 0, car?.vz || 0, car?.cfg.paint || '#5a5f66', lite ? 4 : 7); // small scrap only: the car's own panels fly too
+      for (const t of [.16, .34]) after(t, () => { const q = x + R(2.4), w = z + R(2.4); many(10 * k, () => S(q + R(.7), y + 1 + rnd(), w + R(.7), R(6), 4 + rnd() * 8, R(6), { life: .7 + rnd() * .7, s: .9, grow: 3, c: '#fff', drag: 2.4, n: 1 })); fx.sparks(q, y + 1, w, 22 * some | 0, '#ffc060', 15); lit = max(lit, 600); });
       many(40, () => S(x + R(5), y + 1 + rnd() * 5, z + R(5), R(2.5), 2 + rnd() * 3, R(2.5), { life: 2 + rnd() * 2, s: .09, c: '#ff8a2a', k: 6, drag: .8, fl: 1 })); // embers hang in the air
     },
     /** Rear jets, a ring and a kick when nitro lights. */

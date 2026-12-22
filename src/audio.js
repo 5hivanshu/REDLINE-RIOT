@@ -1,6 +1,6 @@
 // All sound is synthesised: engines (voices.js), wind, tyres, blasts and a phonk loop. No audio files.
 import { VOICES, renderEngine, spin } from './voices.js';
-let ac, out, comp, master, world, enW, enM, fxW, fxM, muM, echo, skid, gravel, wind, jet, music, on = true, step = 0, next = 0, noise, timer;
+let tint, mood = {}, ac, out, comp, master, world, enW, enM, fxW, fxM, muM, echo, skid, gravel, wind, jet, music, on = true, step = 0, next = 0, noise, timer;
 const cl = (v, a, b) => Math.min(b, Math.max(a, v));
 const G = (v, to = master) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
 const O = (type, f, to) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
@@ -24,7 +24,7 @@ export function unlock() {
   enW = G(vol.engine, world); enM = G(vol.engine); fxW = G(vol.effects, world); fxM = G(vol.effects); muM = G(vol.music);
   const loop = (...f) => { const g = G(0, fxW), fs = f.map(([t, hz, q]) => { const b = F(t, hz, q, g); N(b); return b; }); return { g, fs }; };
   skid = loop(['bandpass', 1150, 14], ['bandpass', 1720, 11], ['bandpass', 2600, 3]); gravel = loop(['lowpass', 260, 1], ['bandpass', 1400, .7]); wind = loop(['bandpass', 500, .7]); jet = loop(['lowpass', 420, 1.5], ['bandpass', 1500, .8]); jet.o = O('sawtooth', 55, F('lowpass', 160, 1, jet.g));
-  music = G(.3, muM); timer = setInterval(sched, 60);
+  tint = F('lowpass', 20000, .7, muM); music = G(.3, tint); timer = setInterval(sched, 60);
 }
 
 /* ---------- engines ---------- */
@@ -78,6 +78,8 @@ function tone(type, f0, f1, d, v, t = ac.currentTime, to = fxM) { const g = G(0,
 function hiss(type, f, d, v, t = ac.currentTime, to = fxM) { const g = G(0, to), s = ac.createBufferSource(); s.buffer = noise; env(g, t, .002, d, v); s.connect(F(type, f, 1, g)); s.start(t, Math.random()); s.stop(t + d + .1); }
 function sweep(type, f0, f1, q, a, d, v, t = ac.currentTime, to = fxW) { const g = G(0, to), f = F(type, f0, q, g), s = ac.createBufferSource(); s.buffer = noise; s.loop = true; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + a + d); env(g, t, a, d, Math.max(.0002, v)); s.connect(f); s.start(t, Math.random()); s.stop(t + a + d + .1); }
 /** Exhaust backfire: a dry crack with some pipe behind it. */
+/** Building blocks for combatAudio.js; null until sound is allowed or while it is off. */
+export const kit = () => ac && on ? { ac, G, O, F, N, tone, hiss, sweep, fxW, fxM } : null;
 const crack = (v, t, hz) => { if (v < .01) return; sweep('highpass', 2400, 900, .7, .001, .035, v, t); sweep('bandpass', hz * 5, hz * 1.5, 1.2, .001, .1, v * 1.5, t); tone('triangle', hz * 1.6, hz * .5, .07, v * .7, t, fxW); };
 const blow = (v, d) => { sweep('bandpass', 5200, 1500, 2.5, .008, d, v * 2); sweep('highpass', 6000, 3000, .7, .01, d * .6, v); };
 export const sfx = (k, v = 1) => {
@@ -107,15 +109,23 @@ function house(t, i, bar) {
   if (k % 4 === 2) tone('triangle', hz(r - 12), hz(r - 12), .2, .5, t, music); if (STAB[k]) for (const n of TRIAD[bar]) { tone('triangle', hz(r + n + 12), hz(r + n + 12), .24, .16, t, music); tone('sawtooth', hz(r + n + 12) * 1.004, hz(r + n + 12) * 1.004, .12, .03, t, music); }
   if (up && TUNE[k] !== undefined) tone('triangle', hz(TUNE[k] + 36), hz(TUNE[k] + 36), .3, .13, t, music);
 }
+/** What the race feels like now: { riot, ready, crit, close, last, done }. The music adds layers for it and closes down when your car is nearly gone. */
+export function setMood(m) { mood = m; if (ac) tint.frequency.setTargetAtTime(m.crit && !m.done ? 1100 : 20000, ac.currentTime, .35); }
+/** Extra parts over the running tune, on its own beat and in its key. */
+function layers(t, i, root, bright) {
+  const k = i % 16; if (mood.done) return; if (mood.close && k % 2) hiss('highpass', 9500, .03, .13, t, music); if (mood.ready && k % 4 === 0) tone('triangle', root * 8, root * 8, .1, .12, t, music);
+  if (mood.riot) { tone('sawtooth', root * (k % 8 === 6 ? 1.19 : k % 8 === 3 ? 1.5 : 1), root, .13, .34, t, music); if (k % 4 === 0) tone('sine', 160, 40, .16, .6, t, music); if (k % 8 === 4) hiss('bandpass', 2100, .13, .5, t, music); if (k === 0) for (const r of [2, 2.4, 3]) tone('sawtooth', root * r, root * r, .5, .07, t, music); }
+  if (mood.last && k >= 12 && Math.floor(step / 16) % 2) hiss('bandpass', 1900 + k * 60, .05, .16 + (k - 12) * .06, t, music); if (mood.last && k % 4 === 2) tone('square', root * 4, root * 4, .07, bright ? .05 : .07, t, music);
+}
 function sched() {
   if (!on || document.hidden) { next = 0; return; } if (!next || next < ac.currentTime) next = ac.currentTime + .05;
   while (next < ac.currentTime + .2) {
     const i = step % 32, bar = Math.floor(step / (phonk ? 32 : 16)) % 4, t = next, hz = n => 370 * 2 ** (n / 12);
-    if (!phonk) { house(t, i, bar); next += 60 / 124 / 4; step++; continue; }
+    if (!phonk) { house(t, i, bar); layers(t, i, 65.4 * 2 ** (ROOT[bar] / 12), true); next += 60 / (mood.last && !mood.done ? 130 : 124) / 4; step++; continue; }
     if (BELL[i] !== undefined && bar !== 3) for (const r of [1, 1.48]) tone('square', hz(BELL[i]) * r, hz(BELL[i]) * r * .995, .16, .16, t, music);
     if (BASS[i] !== undefined) { tone('sine', 46 * 2 ** (BASS[i] / 12) * 1.6, 46 * 2 ** (BASS[i] / 12), .5, .75, t, music); tone('triangle', 92 * 2 ** (BASS[i] / 12), 92 * 2 ** (BASS[i] / 12), .3, .22, t, music); }
     if (KICK[i]) tone('sine', 170, 42, .17, .9, t, music); if (i % 16 === 8) { hiss('bandpass', 1700, .16, .7, t, music); tone('triangle', 240, 140, .1, .3, t, music); } if (i % 2 === 0) hiss('highpass', 8000, .035, i % 4 ? .16 : .26, t, music);
-    next += 60 / 140 / 4; step++;
+    layers(t, i, 46); next += 60 / (mood.last && !mood.done ? 146 : 140) / 4; step++;
   }
 }
 /** Announcer, using the browser's own voice. */
