@@ -1,0 +1,77 @@
+// Puts a drivable car on screen from its recipe: real 3D models or code-built bodies, plus kit, wheels, dents, lights and power effects.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import meta from './carmeta.json';
+import { CARS } from './roster.js';
+import { MEME0 } from './cfg.js';
+import { LIGHT, SHADE, carUniforms, dress, paint, time } from './paint.js';
+import { buildKit, buildMeme, buildTop, buildWheel, std, C } from './cars.js';
+
+const { PI, min, max, hypot, abs, sin, exp } = Math, loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), cache = new Map(), base = import.meta.env.BASE_URL;
+/** Loads a model once and flattens it to {body: [[geometry, role]], wheels: [...4]}, in metres. */
+export function model(id, lod) {
+  const key = id + (lod ? '.lod' : ''); if (cache.has(key)) return cache.get(key);
+  const p = loader.loadAsync(`${base}cars/${key}.glb`).then(g => {
+    const out = { body: [], wheels: [[], [], [], []] }; g.scene.updateMatrixWorld(true);
+    g.scene.traverse(m => {
+      if (!m.isMesh) return; const geo = new THREE.BufferGeometry(), src = m.geometry; for (const k of ['position', 'normal', 'color']) { const a = src.attributes[k]; if (!a) continue; const n = k === 'color' ? 3 : a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); geo.setAttribute(k, new THREE.BufferAttribute(f, n)); }
+      geo.setIndex(src.index); geo.applyMatrix4(m.matrixWorld); let o = m; while (o.parent && !/^(body|w\d)$/.test(o.name)) o = o.parent; (o.name[0] === 'w' ? out.wheels[+o.name[1]] : out.body).push([geo, m.material.name]);
+    }); return out;
+  }).catch(e => { cache.delete(key); throw e; }); cache.set(key, p); return p;
+}
+const isMeme = cfg => cfg.body >= MEME0;
+export const ready = (cfg, lod) => isMeme(cfg) ? Promise.resolve() : model(CARS[cfg.body].base, lod);
+
+let blob; const glowTex = () => { if (blob) return blob; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.45, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return blob = new THREE.CanvasTexture(c); };
+let under; /** Soft shadow under a car: dark belly, darkest where the four tyres touch. */
+const underTex = () => { if (under) return under; const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d'), blur = (b, f) => { x.filter = `blur(${b}px)`; f(); }; x.fillStyle = '#fff'; blur(11, () => { x.globalAlpha = .85; x.fillRect(24, 30, 80, 196); }); x.globalAlpha = 1; blur(5, () => { for (const q of [30, 98]) for (const y of [66, 192]) { x.beginPath(); x.ellipse(q, y, 12, 17, 0, 0, 7); x.fill(); } }); return under = new THREE.CanvasTexture(c); };
+const bubbleGeo = new THREE.SphereGeometry(1, 40, 24), flameGeo = new THREE.ConeGeometry(.12, 1.5, 14, 6, true).translate(0, .75, 0).rotateX(-PI / 2);
+const bubbleMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...LIGHT, uniforms: { uT: time, uC: { value: C('#3fa9ff') }, uK: { value: 0 } }, vertexShader: 'varying vec3 n,v,o; void main(){ o=position; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); v=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
+  fragmentShader: 'varying vec3 n,v,o; uniform float uT,uK; uniform vec3 uC; void main(){ float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.6); vec2 q=vec2(atan(o.x,o.z)*3.2,o.y*4.5); q.x+=mod(floor(q.y),2.)*.5; vec2 g=abs(fract(q)-.5); float hx=smoothstep(.42,.49,max(g.x,g.y)); float s=smoothstep(.12,0.,abs(fract(o.y*.5+uT*.5)-.5)); gl_FragColor=vec4(uC*(f*1.5+hx*(.1+.3*s)+s*.05)*uK,1.); }' });
+const flameMat = c => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, ...LIGHT, uniforms: { uT: time, uC: { value: C(c) } }, vertexShader: 'varying float z; varying vec3 n,e; void main(){ z=-position.z/1.5; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); e=normalize(-p.xyz); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying float z; varying vec3 n,e; uniform float uT; uniform vec3 uC; void main(){ float f=abs(dot(normalize(n),normalize(e))),k=pow(1.-z,1.3)*smoothstep(0.,.18,z)*(.8+.2*sin(z*26.-uT*70.))*smoothstep(.02,.5,f); gl_FragColor=vec4(mix(uC,vec3(.75,.88,1.),pow(1.-z,3.)*f)*3.4*k,1.); }' });
+export const TRAILC = ['#ff7a1a', '#ff4df0', '#8dff2a', '#38c8ff', '#ff3d7a'];
+
+let carEnv = null, envK = 1; /** Reflections for car paint, set when an arena loads. */ export const setCarEnv = (t, k) => { carEnv = t; envK = k; };
+export function buildCar(cfg, { lod = false } = {}) {
+  const spec = CARS[cfg.body], meme = isMeme(cfg), mt = meme ? null : meta[spec.base], size = mt ? mt.size : [1.9, 1.5, 4.3], u = carUniforms(cfg);
+  const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group(); root.add(tilt); tilt.add(body); body.scale.set(cfg.w, cfg.h, cfg.l); root.visible = false; let dead = false;
+  const accent = dress(std(cfg.accent, .32, .45), u), glow = new THREE.MeshBasicMaterial({ color: C(cfg.glow).multiplyScalar(2.2) }), own = [], anim = [], wheels = [];
+  const mats = {
+    paint: paint(cfg, u), paint2: spec.base === 'concept' && cfg.finish > 3 ? paint(cfg, u) : dress(new THREE.MeshPhysicalMaterial({ color: C(cfg.accent).lerp(C('#0b0c0e'), cfg.finish > 5 ? .55 : .1), metalness: .45, roughness: .34, clearcoat: .6 }), u), glass: dress(new THREE.MeshPhysicalMaterial({ color: '#0a0d12', roughness: .02, metalness: .35, clearcoat: 1 }), u),
+    light: dress(new THREE.MeshStandardMaterial({ color: '#dfe6ee', roughness: .1, metalness: .2, emissive: '#eef4ff', emissiveIntensity: .7 }), u), tail: dress(new THREE.MeshStandardMaterial({ color: '#3a0508', roughness: .15, emissive: '#ff1a14', emissiveIntensity: .8 }), u),
+    metal: dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .95, roughness: .3 }), u), misc: dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), u),
+    rim: new THREE.MeshPhysicalMaterial({ color: cfg.rim, metalness: .85, roughness: .24, clearcoat: .6 }), tyre: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }), red: new THREE.MeshStandardMaterial({ color: '#5a0a0c', emissive: '#ff1a14', emissiveIntensity: .8 }),
+  }; for (const [k, m] of Object.entries(mats)) { if (!meme) m.side = 2; if (k !== 'misc' && k !== 'tyre') { m.envMap = carEnv; m.envMapIntensity = envK; } else m.envMapIntensity = .25; }
+  const mesh = (g, m, to) => { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; to.add(x); return x; };
+  const addWheel = (x, y, z, r, parts, i) => { const piv = new THREE.Group(), sp = new THREE.Group(); piv.position.set(x, y, z); piv.add(sp); root.add(piv); let shoe = false; if (cfg.wheels || !parts) { const w = buildWheel(cfg.wheels, accent); w.scale.setScalar(r / .5); if (x < 0 && !w.shoe) w.scale.x *= -1; shoe = w.shoe; sp.add(w); own.push(w); } else for (const [g, role] of parts) mesh(g, role === 'metal' ? mats.rim : role === 'misc' ? mats.tyre : mats[role], sp); wheels.push({ piv, sp, r, y, shoe, front: z > 0, i, ph: [0, PI, PI, 0][i] }); };
+  if (meme) { const m = buildMeme(cfg, u); body.add(m); own.push(m); anim.push(...m.anim); for (let i = 0; i < 4; i++) addWheel((i % 2 ? -.98 : .98) * cfg.w, .5, (i < 2 ? 1.45 : -1.45) * cfg.l, .5, null, i); crown(m.crown); root.visible = true; }
+  const done = meme ? Promise.resolve() : model(spec.base, lod).then(d => { if (dead) return; for (const [g, role] of d.body) mesh(g, mats[role] || mats.misc, body); mt.wheels.forEach(([x, y, z, r], i) => addWheel(x * cfg.w, y, z * cfg.l, r, d.wheels[i], i)); crown({ y: size[1] - .03, z: -.35, s: .8 }); root.visible = true; });
+  function crown(c) { const t = buildTop(cfg, accent); t.position.set(0, c.y, c.z); t.scale.setScalar(c.s); body.add(t); own.push(t); anim.push(...t.anim); const k = buildKit(cfg, meme ? [1.9, 1.35, 4.3] : size, accent, glow); body.add(k); own.push(k); anim.push(...k.anim); }
+  const flat = (w, l, o, y, r) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, ...o })); m.rotation.x = -PI / 2; m.position.y = y; m.renderOrder = r; root.add(m); return m; };
+  const L = size[2] * cfg.l, W = size[0] * cfg.w, sh = flat(W * 1.5, L * 1.24, { color: '#000', map: underTex(), opacity: .96, ...SHADE }, .04, 3), g = flat(W * 1.9, L * 1.35, { color: C(cfg.glow).multiplyScalar(.3), ...LIGHT }, .05, 2);
+  const fm = flameMat(TRAILC[cfg.trail]), fg = new THREE.SpriteMaterial({ map: glowTex(), color: C('#ffd2a0').multiplyScalar(1.6), transparent: true, depthWrite: false, ...LIGHT }), flames = [.36, -.36].map(x => { const f = new THREE.Mesh(flameGeo, fm); f.position.set(x * cfg.w, .36, -L / 2 + .12); const s = new THREE.Sprite(fg); s.scale.setScalar(.5); f.add(s); f.visible = false; tilt.add(f); return f; }); // cone of fire plus a hot soft glow at the pipe
+  const bub = new THREE.Mesh(bubbleGeo, bubbleMat()); bub.scale.set(W * .85, 1.35, L * .66); bub.position.y = .6; bub.visible = false; bub.renderOrder = 5; root.add(bub);
+  let roll = 0, pitch = 0, vPrev = 0, sq = 0, dn = 0, glowK = .3, bk = 0, sc = 1; const q = new THREE.Quaternion();
+  return {
+    root, cfg, done, size, mats, land(k = 1) { sq = min(1, k); },
+    /** Crumple the panel facing direction d (car space); a = damage points. */
+    dent(d, a) { const hx = size[0] / 2, hy = size[1] * .42, hz = size[2] / 2, l = max(abs(d[0]) / hx, abs(d[1]) / hy, abs(d[2]) / hz, .01), p = u.uDent.value, x = d[0] / l + (Math.random() - .5) * .35, y = max(.25, .55 + d[1] / l * .5), z = d[2] / l + (Math.random() - .5) * .35, dep = min(.17, .025 + a * .0045); const near = p.find(v => v.w && hypot(v.x - x, v.z - z) < .7); if (near) near.w = min(.2, near.w + dep * .4); else p[dn++ % p.length].set(x, y, z, dep); },
+    repair() { for (const v of u.uDent.value) v.w = 0; }, get dented() { return u.uDent.value.some(v => v.w > 0); },
+    lights(k) { glowK = k; }, headOn(on) { mats.light.emissiveIntensity = on ? 5 : .7; },
+    /** Pose from simulation state: c.vis is the interpolated transform. */
+    sync(c, dt, t) {
+      const p = c.vis, v = c.vx * sin(c.h) + c.vz * Math.cos(c.h), f = min(1, abs(v) / 70), e = 1 - exp(-12 * dt); root.position.set(p.x, p.y, p.z); root.quaternion.copy(q.set(p.q.x, p.q.y, p.q.z, p.q.w));
+      const ac = max(-40, min(40, (v - vPrev) / max(dt, .001))); vPrev = v; roll += (c.steer * f * .045 - roll) * e; pitch += (-ac * .0011 - pitch) * e * .5; sq *= exp(-8 * dt); tilt.rotation.set(pitch, 0, roll); tilt.position.y = sin(t * 47 + c.slot * 9) * .004 * f - sq * .07;
+      const want = c.titan > 0 ? 1.35 : 1; sc += (want - sc) * min(1, 7 * dt); root.scale.setScalar(sc);
+      for (const w of wheels) {
+        w.piv.position.y = w.y + max(-.16, min(.13, -(c.susp?.[w.i] ?? 0))); if (w.front) w.piv.rotation.y = (c.wheel ?? 0) * 1;
+        if (w.shoe) { w.k = (w.k ?? 0) + dt * v * .55; const s = w.k + w.ph, o = min(1, f * 4); w.sp.rotation.x = -sin(s) * .75 * o; w.sp.position.set(0, max(0, Math.cos(s)) * .28 * o, sin(s) * .38 * o); } else w.sp.rotation.x += v * dt / w.r;
+      }
+      const br = c.braking || c.out > 0; bk += ((br ? 6 : 1.1) - bk) * min(1, dt * 14); mats.tail.emissiveIntensity = bk;
+      const hot = c.boosting || c.nitro || c.bang > t; for (const m of flames) { m.visible = !!hot; m.scale.set(1, 1, .8 + Math.random() * .5); }
+      const near = !(c.air > .12); sh.visible = near; g.visible = near && glowK > 0; g.material.opacity = glowK; const s = c.shield > 0 ? min(1, c.shield * 2) : 0; bub.visible = s > 0; bub.material.uniforms.uK.value = s; u.uGhost.value = c.ghost > 0 ? 1 : 0; for (const fn of anim) fn(t + c.slot, f);
+    },
+    dispose() { dead = true; for (const o of own) o.traverse(m => { m.geometry?.dispose(); if (m.material?.map && m.material.map !== blob) m.material.map.dispose(); }); for (const m of [...Object.values(mats), accent, glow, fm, fg, bub.material, sh.material, g.material]) m.dispose(); root.removeFromParent(); },
+  };
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Redline Riot</title><meta name="description" content="Pick a car, make it yours, and race up to five friends across four arenas in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23121316'/><path d='M7 25 14 7h11l-3 8h-6l5 10h-6l-4-9-3 9z' fill='%23e0161c'/></svg>">
+<link rel="stylesheet" href="/src/style.css"></head>
+<body>
+<canvas id="gl"></canvas>
+<div id="bars"></div>
+<main id="menu" hidden>
+  <h1>Redline <span>Riot</span></h1>
+  <section id="play" aria-label="Play">
+    <label class="name">Driver name<input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+    <div id="arenas" role="radiogroup" aria-label="Arena"></div>
+    <p id="risk" aria-live="polite"></p>
+    <div id="home">
+      <button id="solo" class="big">Race now</button>
+      <button id="host">Host a race for friends</button>
+      <form id="joinf"><input id="code" placeholder="Room code" maxlength="5" autocomplete="off" aria-label="Room code"><button>Join</button></form>
+    </div>
+    <div id="lobby" hidden>
+      <p class="codeline">Room <b id="rc"></b><button id="copy" type="button">Copy invite link</button></p>
+      <ol id="slots"></ol>
+      <label class="chk" id="botl"><input type="checkbox" id="bots" checked> Fill empty places with bots</label>
+      <button id="start" class="big">Start race</button><p id="wait" hidden>Waiting for the host to start.</p>
+      <button id="leave" class="ghost">Leave room</button>
+    </div>
+    <p id="msg" role="status"></p>
+  </section>
+  <div id="card" aria-live="polite"></div>
+  <section id="garage" aria-label="Garage">
+    <nav id="tabs" role="tablist"></nav><div id="panel"></div>
+  </section>
+</main>
+<div id="hud" hidden>
+  <div id="tl"><div id="pos"><b>1</b><i>/6</i></div><div id="lap"><b></b><span></span></div></div>
+  <ol id="board"></ol><canvas id="map" width="360" height="360"></canvas>
+  <div id="offer" hidden></div>
+  <div id="skills"><button id="item" class="sk"><kbd>E</kbd><i></i><span>Pick up an orb</span></button><button id="sig" class="sk"><kbd>Q</kbd><i></i><span></span><u></u></button><button id="slam" class="sk"><kbd>F</kbd><i>⇥</i><span>Slam</span><u></u></button></div>
+  <div id="dash"><svg viewBox="0 0 220 220" aria-hidden="true"><path class="tr" d="M40 180A99 99 0 1 1 180 180"/><path id="rpm" d="M40 180A99 99 0 1 1 180 180" pathLength="100"/></svg><b id="kmh">0</b><small>km/h</small><em id="gear">1</em>
+    <div class="bar nit"><u></u><span>Nitro</span></div><div class="bar hp"><u></u><span>Car</span></div></div>
+  <div id="wrong" hidden>Wrong way</div><div id="pops" aria-live="polite"></div>
+  <div id="keys"><kbd>W A S D</kbd> drive <kbd>Space</kbd> drift, fills nitro <kbd>Shift</kbd> nitro <kbd>1 2 3</kbd> choose skill <kbd>E</kbd> use it <kbd>Q</kbd> car ability <kbd>F</kbd> slam a rival <kbd>R</kbd> reset</div>
+  <div id="touch"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button><button data-k="brake">Brake</button><button data-k="drift">Drift</button><button data-k="nitro">Nitro</button></div>
+</div>
+<div id="big"></div>
+<section id="results" hidden><h2></h2><ol></ol><div class="row"><button id="again" class="big">Race again</button><button id="quit">Back to garage</button></div></section>
+<aside id="opts"><button id="snd" aria-pressed="true">Sound on</button><button id="gfx"></button><button id="crb">Credits</button></aside>
+<dialog id="credits"><h2>Credits</h2><div></div><form method="dialog"><button>Close</button></form></dialog>
+<div id="load"><b>Redline <span>Riot</span></b><i></i><p id="loadt">Warming the tyres</p></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
