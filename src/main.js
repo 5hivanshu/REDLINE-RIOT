@@ -118,7 +118,7 @@ const net = createNet({
 const invite = () => `${location.origin}${location.pathname}?room=${net.code}`;
 function drawLobby(players) {
   const inRoom = !!net.role; $('#home').hidden = inRoom; $('#lobby').hidden = !inRoom; drawArenas(); const was = lobbyViews; lobbyViews = []; if (!inRoom) return was.forEach(drop);
-  const host = net.role === 'host', ok = players.length > 0; $('#rc').textContent = ok ? net.code : host ? 'Opening' : 'Joining'; $('#lag').textContent = ok ? $('#lag').textContent : host ? 'Contacting the matchmaking server' : `Looking for room ${net.code}`; $('#copy').hidden = !ok; $('#start').hidden = $('#botl').hidden = !host || !ok; $('#wait').hidden = host || !ok;
+  const host = net.role === 'host', ok = players.length > 0; $('#rc').textContent = ok ? net.code : host ? 'Opening' : 'Joining'; $('#lag').textContent = ok ? $('#lag').textContent.replace(/^(?!Connection).*/, '') : host ? 'Contacting the matchmaking server' : `Looking for room ${net.code}`; $('#copy').hidden = !ok; $('#start').hidden = $('#botl').hidden = !host || !ok; $('#wait').hidden = host || !ok;
   $('#slots').replaceChildren(...Array.from({ length: MAX }, (_, i) => { const p = players[i]; return el('li', { className: p ? 'on' : '', textContent: p ? p.cfg.name + (p.id === net.me ? ' (you)' : p.id === 0 ? ' (host)' : '') : 'Open place' }); }));
   lobbyViews = players.filter(p => p.id !== net.me).map((p, i) => { // only a friend who changed something gets a new car
     const key = JSON.stringify(p.cfg), old = was.find(v => v.id === p.id); if (old?.key === key) { old.i = i; return old; }

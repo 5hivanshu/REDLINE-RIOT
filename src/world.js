@@ -266,7 +266,7 @@ export function createWorld(scene, renderer, quality) {
 
     { // loose cones, barrels and tyres (moved by the physics)
       const cone = mergeGeometries([new THREE.CylinderGeometry(.035, .17, .62, 14).translate(0, .04, 0), new THREE.BoxGeometry(.42, .04, .42).translate(0, -.29, 0)]), cm = patch(std('#ff5a14', .55), { f: 'float y=vO.y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85),step(-.02,y)*step(y,.13));', dv: 'varying vec3 vO;', v: 'vO=position;' }); const mk = (g, m, n) => { const x = new THREE.InstancedMesh(g, m, n); x.castShadow = x.receiveShadow = true; x.frustumCulled = false; x.count = 0; G.add(x); return x; };
-      const [[bg, bm]] = await prop('props/Barrel_01'), [[tyg, tym]] = await prop('props/old_tyre'); if (G !== G0) return T; const c0 = bg.boundingBox || (bg.computeBoundingBox(), bg.boundingBox), b2 = bg.clone().translate(0, -(c0.max.y + c0.min.y) / 2, 0), t2 = tyg.clone(); t2.computeBoundingBox(); const tb = t2.boundingBox, ts_ = tb.getSize(V3()); if (ts_.y > ts_.z) t2.rotateX(PI / 2); t2.center();
+      const [[bg, bm]] = await prop('props/Barrel_01'), [[tyg, tym]] = await prop('props/old_tyre'); if (G !== G0) return T; const c0 = bg.boundingBox || (bg.computeBoundingBox(), bg.boundingBox), b2 = bg.clone().translate(0, -(c0.max.y + c0.min.y) / 2, 0), t2 = tyg.clone(); t2.computeBoundingBox(); b2.userData = {}; t2.userData = {}; /* a copy shares the original's "never free" mark: these two belong to this arena alone */ const tb = t2.boundingBox, ts_ = tb.getSize(V3()); if (ts_.y > ts_.z) t2.rotateX(PI / 2); t2.center();
       dyn = { cone: mk(cone, cm, 60), barrel: mk(b2, bm, 30), tyre: mk(t2, tym, 40) };
     }
 
