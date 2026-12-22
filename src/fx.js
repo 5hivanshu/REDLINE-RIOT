@@ -90,7 +90,7 @@ export function makePost(renderer, scene, camera, quality) {
           #endif
           c=mix(c,a/float(RUSH),bl); }
         #if FULL
-        if(uSun.z>.01){ vec2 s=uSun.xy-U; float g=0.,o=0.; float ns=uEco>1.5?5.:float(FULL); for(int i=0;i<FULL;i++){ if(float(i)>=ns) break; g+=open(U+s*(float(i)+j)/ns*.92); } g/=ns; float sl=length(s*vec2(uAsp,1.)); c+=uGlow*g*g*uShaft*uSun.z*exp(-sl*1.7);
+        if(uSun.z>.01){ vec2 s=uSun.xy-U; float g=0.,o=0.; float ns=uEco>1.5?5.:float(FULL); for(int i=0;i<FULL;i++){ if(float(i)>=ns) break; g+=open(U+s*(float(i)+j)/ns*.92); } g/=ns; float sl=length(s*vec2(uAsp,1.)); vec3 sh=uGlow*g*g*uShaft*uSun.z*exp(-sl*1.7); c+=sh/(1.+dot(sh,vec3(9.))); /* never brighter than the road can bear */
           for(int i=0;i<4;i++) o+=open(uSun.xy+vec2(cos(float(i)*1.57),sin(float(i)*1.57)*uAsp)*.008); o*=uSun.z*.25*min(1.,uShaft*3.); vec2 q=d*vec2(uAsp,1.),h=(uSun.xy-.5)*vec2(uAsp,1.); float gh=smoothstep(.09,.07,length(q+h*.45))*.05+smoothstep(.045,.03,length(q+h*.8))*.09+smoothstep(.17,.16,length(q+h*1.25))*smoothstep(.12,.16,length(q+h*1.25))*.05; c+=uGlow*o*(exp(-abs(s.y)*130.)*exp(-abs(s.x)*2.6)*.5+gh+exp(-sl*9.)*.5); }
         #endif
         c+=uTint*(.1+.9*smoothstep(.25,1.,l));
@@ -127,7 +127,7 @@ export function makeFx(scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 3));
   // Premultiplied blending: alpha 0 adds light (sparks), alpha 1 covers (smoke). ps = size, seed (seed 0 = plain dot), age 0..1 (+2 = burning: white hot, then red, then soot)
   const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 }, uSun: { value: SUN }, uDim: { value: 1 }, uN },
-    vertexShader: 'attribute vec4 pc; attribute vec3 ps; varying vec4 vC; varying float vS,vA,vH; varying vec3 vL; uniform float uH; uniform vec3 uSun; void main(){ vC=pc; vS=ps.y; vH=step(1.5,ps.z); vA=ps.z-2.*vH; vL=mat3(viewMatrix)*uSun; vec4 p=modelViewMatrix*vec4(position+vec3(0.,step(.001,pc.a)*ps.x*.4,0.),1.); /* smoke stands on the road instead of being sliced by it */ gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.5,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(1.4,4.6+min(3.,ps.x),-p.z); }',
+    vertexShader: 'attribute vec4 pc; attribute vec3 ps; varying vec4 vC; varying float vS,vA,vH; varying vec3 vL; uniform float uH; uniform vec3 uSun; void main(){ vC=pc; vS=ps.y; vH=step(1.5,ps.z); vA=ps.z-2.*vH; vL=mat3(viewMatrix)*uSun; vec4 p=modelViewMatrix*vec4(position+vec3(0.,step(.001,pc.a)*ps.x*.4,0.),1.); /* smoke stands on the road instead of being sliced by it */ gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.5,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(1.4,4.6+min(3.,ps.x)+vH*3.,-p.z); /* fire right before the lens would hide the road */ }',
     fragmentShader: `varying vec4 vC; varying float vS,vA,vH; varying vec3 vL; uniform float uDim;
       uniform sampler2D uN; // baked noise: one look-up, since blasts pile many billows on each other
       void main(){ vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; float d=length(q); if(d>1.) discard; if(vS<=0.){ float a=smoothstep(1.,.15,d); gl_FragColor=vec4(vC.rgb*a,vC.a*a); return; }
@@ -135,7 +135,7 @@ export function makeFx(scene) {
         float an=vS*9.+vA*(vS-.6)*1.6,c=cos(an),s=sin(an); vec2 r=mat2(c,s,-s,c)*q; float n=(texture2D(uN,r*(.13+.05*vA)+vS*vec2(3.,7.)).r-.47)*1.7+.5,a=smoothstep(0.,.42,1.-d+(n-.55)*(.9+vA*.5))*smoothstep(1.,.72,d); vec3 N=normalize(vec3(q,sqrt(max(0.,1.-d*d))+.15));
         float lt=.34+.95*clamp(dot(N,vL)*.5+.42+(n-.5)*1.3,0.,1.);
         if(vH<.5){ gl_FragColor=vec4(vC.rgb*a*lt,vC.a*a); return; }
-        float t=clamp((1.-vA*1.25)*(.55+.6*(1.-d))+(n-.5)*1.15,0.,1.); vec3 f=mix(vec3(.05,.043,.04)*lt*uDim,vec3(.75,.07,.008),smoothstep(.12,.34,t)); f=mix(f,vec3(2.3,.62,.07),smoothstep(.3,.56,t)); f=mix(f,vec3(4.6,2.9,1.15),smoothstep(.55,.9,t));
+        float t=clamp((1.-vA*1.25)*(.55+.6*(1.-d))+(n-.5)*1.15,0.,1.); vec3 f=mix(vec3(.05,.043,.04)*lt*uDim,vec3(.75,.07,.008),smoothstep(.12,.34,t)); f=mix(f,vec3(1.9,.5,.055),smoothstep(.3,.56,t)); f=mix(f,vec3(2.7,1.5,.5),smoothstep(.55,.9,t));
         a*=vC.a; gl_FragColor=vec4(f*a,a*(1.-.35*smoothstep(.4,.8,t))); }` }));
   pts.frustumCulled = false; pts.renderOrder = 6; scene.add(pts);
   const c = new THREE.Color(), rnd = Math.random, R = (a = 1) => (rnd() - .5) * 2 * a, rot = (q, x, y, z) => { const a = 2 * (q.y * z - q.z * y), b = 2 * (q.z * x - q.x * z), d = 2 * (q.x * y - q.y * x); return [x + q.w * a + q.y * d - q.z * b, y + q.w * b + q.z * a - q.x * d, z + q.w * d + q.x * b - q.y * a]; };

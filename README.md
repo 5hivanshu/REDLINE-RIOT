@@ -18,8 +18,8 @@ Open http://localhost:5173. For the finished version: `npm run build`, then `npm
 
 ## Keys
 
-W/S or arrows: gas and brake. A/D: steer. Space: drift. Shift: nitro. E: skill. Q: car ability. F: slam. Esc: pause.
-All of them can be changed under Settings, Controls. Phones get a steering wheel and pedals; hold the phone sideways.
+W/S or arrows: gas and brake. A/D: steer. Space: drift. Shift: nitro. E: skill. Q: car ability. F: slam. G: Riot Mode when the meter is full. Esc: pause.
+All of them can be changed under Settings, Controls. Phones get a steering wheel and pedals; hold the phone sideways. On an iPhone, Share and then Add to Home Screen gives full screen.
 
 ## Graphics
 
@@ -45,4 +45,4 @@ To try it alone, open the game in two browser windows and join the room from the
 
 ## Reports
 
-[Phase 1 report](docs/PHASE_1_REPORT.md), [progress](PHASE_1_PROGRESS.md)
+[Phase 2 report](docs/PHASE_2_REPORT.md), [Riot Mode](docs/RIOT_MODE.md), [transformations](docs/TRANSFORMATIONS.md), [Phase 1 report](docs/PHASE_1_REPORT.md), [progress](PHASE_1_PROGRESS.md)
