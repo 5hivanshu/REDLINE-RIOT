@@ -27,8 +27,8 @@ export function rearFace(parts, size) {
 
 const art = new Map();
 /** Paints one rear end: [colour, glow]. Drawn once per style and proportion. */
-function paintRear(style, ratio) {
-  const key = style + '|' + ratio.toFixed(1); if (art.has(key)) return art.get(key); const w = 1024, h = Math.round(w / ratio), mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); }, a = mk(), e = mk(), u = h / 100; e.fillStyle = '#000'; e.fillRect(0, 0, w, h);
+function paintRear(style, ratio, text) {
+  const key = style + '|' + ratio.toFixed(1) + '|' + text; if (art.has(key)) return art.get(key); const w = 1024, h = Math.round(w / ratio), mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); }, a = mk(), e = mk(), u = h / 100; e.fillStyle = '#000'; e.fillRect(0, 0, w, h);
   const T = h * .2, B = h * .6, rr = (x, X, Y, W, H, r) => { x.beginPath(); x.roundRect(X, Y, W, H, r); }, both = f => { f(1); for (const x of [a, e]) { x.save(); x.translate(w, 0); x.scale(-1, 1); } f(-1); a.restore(); e.restore(); };
   // gloss panel with honeycomb
   rr(a, w * .035, T, w * .93, B - T, u * 9); const g = a.createLinearGradient(0, T, 0, B); g.addColorStop(0, '#1b1e23'); g.addColorStop(.15, '#0a0b0e'); g.addColorStop(1, '#050608'); a.fillStyle = g; a.fill(); a.save(); a.clip(); a.strokeStyle = '#30353d'; a.lineWidth = 2.4; const s = u * 4.4;
@@ -44,13 +44,13 @@ function paintRear(style, ratio) {
     // side vents
     a.fillStyle = '#07080a'; for (let k = 0; k < 4; k++) { a.beginPath(); a.moveTo(w * .07, h * (.68 + k * .065)); a.lineTo(w * (.24 - k * .012), h * (.68 + k * .065)); a.lineTo(w * (.235 - k * .012), h * (.71 + k * .065)); a.lineTo(w * .078, h * (.71 + k * .065)); a.fill(); }
   });
-  a.fillStyle = '#dfe4ea'; a.textAlign = 'center'; a.textBaseline = 'middle'; a.font = `italic 600 ${u * 13}px "Barlow Condensed",sans-serif`; a.letterSpacing = `${u * 3}px`; a.fillText('REDLINE', w / 2, M);
+  a.fillStyle = '#dfe4ea'; a.textAlign = 'center'; a.textBaseline = 'middle'; a.font = `italic 600 ${u * 13}px "Barlow Condensed",sans-serif`; a.letterSpacing = `${u * 3}px`; a.fillText(text, w / 2, M, w * .42);
   const out = [a, e].map(x => { const t = new THREE.CanvasTexture(x.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }); art.set(key, out); return out;
 }
 const faces = new Map();
 /** A ready mesh for this body, or null when the body already has a detailed rear. */
-export function buildRear(base, key, parts, size, wrap) {
+export function buildRear(base, key, parts, size, text, wrap) {
   if (!(base in STYLE)) return null; if (!faces.has(key)) faces.set(key, rearFace(parts, size)); const g = faces.get(key); if (!g) return null;
-  const [map, emissiveMap] = paintRear(STYLE[base], Math.min(6, Math.max(2, g.userData.size[0] / g.userData.size[1])));
+  const [map, emissiveMap] = paintRear(STYLE[base], Math.min(6, Math.max(2, g.userData.size[0] / g.userData.size[1])), text);
   return new THREE.Mesh(g, wrap(new THREE.MeshPhysicalMaterial({ map, emissiveMap, emissive: '#ff2014', emissiveIntensity: 1.6, alphaTest: .5, roughness: .28, metalness: .35, clearcoat: .7, side: 2 })));
 }

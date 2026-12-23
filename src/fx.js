@@ -197,6 +197,15 @@ export function makeFx(scene) {
             for (let i = 0; i < 16; i++) spawn(x, y + 1, z, R(13), 6 + rnd() * 11, R(13), { life: 1 + rnd(), s: .13, c: '#ff8a2a', k: 4, g: 15, drag: .3, fl: 1 });
       api.sparks(x, y + 1, z, 60, '#ffc060', 19); api.puff(x, y, z, '#6a5f55', 20); ring(x, y, z, '#ff8a3a', 17, .5); ring(x, y + .2, z, '#fff0d8', 9, .28); },
     puff(x, y, z, color, n = 14) { for (let i = 0; i < n; i++) { const a = rnd() * 6.28; spawn(x + Math.cos(a), y + .15, z + Math.sin(a), Math.cos(a) * 5, .6 + rnd(), Math.sin(a) * 5, { life: .8 + rnd() * .5, s: .7, grow: 2.6, c: color, a: .35, k: .8, drag: 3 }); } },
+    /** The winner's own way to celebrate. i = its number among the victory effects, n = how much; later(s, f) runs f after s seconds. */
+    victory(i, x, y, z, n, later) {
+      const burst = (c, w = 1) => { const a = x + R(16), b = y + 9 + rnd() * 9, d = z + R(16); for (let q = 0; q < n * .35 * w; q++) { const u = rnd() * 6.28, v = rnd() * 2 - 1, r = Math.sqrt(1 - v * v), s = 9 + rnd() * 2; spawn(a, b, d, Math.cos(u) * r * s, v * s, Math.sin(u) * r * s, { life: 1.1 + rnd() * .7, s: .16, c, k: 7, g: 5, drag: 1.6 }); } };
+      if (i === 1) for (let q = 0; q < 9; q++) later(q * .38, () => burst(['#ff3a2a', '#ffc93a', '#4ab8ff', '#7aff6a', '#ff6ad0'][q % 5])); else if (i === 2) for (let q = 0; q < 14; q++) later(q * .13, () => { for (const s of [5, -5]) for (let j = 0; j < n * .06; j++) spawn(x + s, y - 2.8, z, R(1.6), 11 + rnd() * 6, R(1.6), { life: .8 + rnd() * .5, s: .09, c: '#ffd08a', k: 9, g: 15, drag: .4 }); });
+      else if (i === 3) for (let q = 0; q < 10; q++) later(q * .2, () => { for (let j = 0; j < n * .16; j++) spawn(x + R(11), y + 7 + rnd() * 3, z + R(11), R(1), -1, R(1), { life: 2.6 + rnd(), s: .13, c: j % 3 ? '#ffcb4a' : '#fff0b0', k: 2.2, g: 3, drag: 1.2 }); });
+      else if (i === 4) for (let q = 0; q < 3; q++) later(q * .5, () => { this.ring(x, y - 2.8, z, '#bfe4ff', 15, .6); burst('#cfeaff', 1.3); for (let j = 0; j < 24; j++) spawn(x + R(.4), y - 3 + j * .8, z + R(.4), 0, 0, 0, { life: .22, s: 1.1, c: '#dff1ff', k: 9 }); });
+      else if (i === 5) for (let q = 0; q < 12; q++) later(q * .16, () => { for (const s of [1, -1]) for (let j = 0; j < 3; j++) spawn(x + s * 4, y - 2.6, z, s * (2 + rnd() * 3), 2 + rnd() * 2.5, R(2), { life: 2.2 + rnd(), s: 1.1, grow: 2.6, c: s > 0 ? '#d8202c' : '#f0ede4', a: .5, k: .9, drag: 1 }); });
+      else this.confetti(x, y, z, n);
+    },
     confetti(x, y, z, n = 120) { for (let i = 0; i < n; i++) spawn(x + R(9), y + rnd() * 5, z + R(5), R(7), 5 + rnd() * 12, R(7), { life: 2.5 + rnd() * 2, s: .16, c: ['#e0161c', '#f1efe8', '#f1b21a', '#8d949c', '#e0161c'][i % 5], k: 1.1, a: 1, g: 7, drag: 1.1 }); },
     firework(x, y, z) { const h = ['#ff3a2a', '#ffb52e', '#fff1d8', '#5fb0ff'][Math.floor(rnd() * 4)]; for (let i = 0; i < 120; i++) { const a = rnd() * 6.28, b = Math.acos(R()), v = 26 + rnd() * 8; spawn(x, y, z, Math.sin(b) * Math.cos(a) * v, Math.cos(b) * v, Math.sin(b) * Math.sin(a) * v, { life: 1.3 + rnd() * .7, s: .8, c: i % 4 ? h : '#fff4e0', k: 6, g: 9, drag: 1.2 }); } },
     skid(car) {

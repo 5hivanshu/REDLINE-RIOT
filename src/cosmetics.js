@@ -25,5 +25,6 @@ export const ITEMS = [
   ...T('title', [['Rookie', 0, 0], ['Street Racer', 0, 'L5'], ['Regular', 0, 'match50'], ['Wrecking Ball', 1, 'down25'], ['Demolition Expert', 2, 'down100'], ['Sideways', 1, 'drift30'], ['Untouchable', 2, 'clean10'], ['Survivor', 1, 'survive10'], ['Not It', 1, 'bomb50'], ['Giant Slayer', 2, 'jugg5'], ['Unpredictable', 1, 'riot50'], ['Long Hauler', 2, 'far1000'], ['Collector', 2, 'garage36'], ['Night Owl', 1, 'L22'], ['Circuit Veteran', 2, 'L40'], ['Redline Legend', 4, 'L100'], ['Metronome Breaker', 2, 'C1'], ['Anvil Splitter', 2, 'C2'], ['Out of Book', 3, 'C3'], ['Duck Whisperer', 3, 'C4'], ['Champion of the Circuit', 4, 'C5']]),
 ];
 const byId = new Map(ITEMS.map(i => [i.id, i])); export const item = id => byId.get(id); export const ofKind = k => ITEMS.filter(i => i.kind === k);
+/** The colour of a car's Riot Mode: earned, or the archetype's own. */ export const hueOf = (cfg, own) => { const v = ofKind('hue')[cfg.hue]?.v; return v === 'prism' ? '#ff5ad0' : v || own; };
 /** Every car also earns its own title at mastery 25. */ export const masterTitle = car => `${car} Master`;
 export const MASTERY_GIFTS = { 3: 'rim:2', 5: 'decal:7', 8: 'exhaust:4', 10: 'hue:3', 15: 'extra:7', 20: 'glow:5', 25: 'metal:4' };

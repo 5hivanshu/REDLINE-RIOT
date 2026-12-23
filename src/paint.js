@@ -7,7 +7,7 @@ export const LIGHT = { ...KEEP, blendDst: THREE.OneFactor }, SHADE = { ...KEEP, 
 export const time = { value: 0 };
 const C = c => new THREE.Color(c), DENTS = 6;
 const LIB = `
-uniform float uT,uDirt; uniform vec4 uDim; uniform vec3 uC,uA; uniform mat3 normalMatrix; varying vec3 vP,vO; varying float vDent;
+uniform float uT,uDirt,uDecal; uniform vec4 uDim; uniform vec3 uC,uA; uniform mat3 normalMatrix; varying vec3 vP,vO; varying float vDent;
 float h1(vec3 p){ p=fract(p*vec3(.1031,.11369,.13787)); p+=dot(p,p.yzx+19.19); return fract((p.x+p.y)*p.z); }
 vec3 h3(vec3 p){ return vec3(h1(p),h1(p+17.1),h1(p+41.7)); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -16,6 +16,19 @@ vec4 vor(vec3 p){ vec3 i=floor(p),f=fract(p),id=vec3(0.); float a=9.,b=9.; for(i
 vec2 pl(vec3 p,vec3 n){ n=abs(n); return n.y>max(n.x,n.z)*.8?p.xz:n.x>n.z?p.zy:p.xy; }
 float band(float a,float b,float x){ float w=fwidth(x)+1e-4; return smoothstep(a-w,a+w,x)*smoothstep(b+w,b-w,x); }
 vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.); }
+`;
+// Earned decals, in the accent colour: 1 claws 2 bolt 3 checker 4 contours 5 halftone 6 licks 7 laurel 8 shatter. D = height, length of the car; returns how much of the decal is here.
+const DECAL = `
+float decal(vec3 P,vec3 O,float fd){ float H=uDim.y>0.?uDim.y:1.4,L=uDim.z>0.?uDim.z:4.3,Y=uDim.x>0.?uDim.x:.3,k=0.; bool up=abs(O.y)>max(abs(O.x),abs(O.z))*.9; float z=P.z/L,y=(P.y-Y)/H,v=up?abs(P.x)*.8+.62:P.y,w=fwidth(v)+fwidth(P.z)+1e-4;
+  if(uDecal<1.5){ for(int i=0;i<4;i++){ float s=P.z-.55+float(i)*.27+v*.75-.5,q=clamp((v-.34-float(i)*.03)/.72,0.,1.); k=max(k,smoothstep(w,-w,abs(s+.018*sin(v*47.+float(i)*3.))-.062*sin(q*3.14159))); } k*=up?step(abs(P.x),.62):1.; }
+  else if(uDecal<2.5){ float t=abs(fract(P.z*1.15)-.5)*.44,c=.5+t+(up?.35:0.),h=.1*smoothstep(-.42,.3,z)+.012; k=smoothstep(w,-w,abs(v-c)-h)*step(abs(z),.44); }
+  else if(uDecal<3.5){ vec2 q=up?P.xz:P.zy; q*=7.5; vec2 id=floor(q); float g=smoothstep(.12,-.42,z); k=step(.5,fract((id.x+id.y)*.5))*step(h1(vec3(id,3.)),g*1.5); }
+  else if(uDecal<4.5){ float n=fb(P*1.15+7.)*11.,f=abs(fract(n)-.5); float a=fwidth(n); k=smoothstep(.09+a,.09-a*.2,.5-f)*smoothstep(1.,.3,a); }
+  else if(uDecal<5.5){ vec2 q=(up?P.xz:P.zy)*11.; q.x+=mod(floor(q.y),2.)*.5; float r=.62*smoothstep(-.1,.5,-z+.12),a=length(fwidth(q)); k=smoothstep(r+a,r-a,length(fract(q)-.5)+.03)*step(.02,r); }
+  else if(uDecal<6.5){ float u=up?abs(P.x)*1.15:v*1.15,t=.5+.5*sin(u*17.+1.5*sin(P.z*2.4)),e=L*.5-P.z,q=.62+.95*pow(t,2.2)+.22*sin(u*7.); k=smoothstep(q+.02,q-.02,e); k-=.75*smoothstep(q-.12,q-.15,e)*smoothstep(q-.3,q-.17,e); }
+  else if(uDecal<7.5){ vec2 q=up?vec2(P.x,P.z-L*.24):vec2(P.z+.05,v-.66); float r=length(q),a=atan(q.x,q.y+1e-4),s=abs(a),R=up?.3:.24; float g=fract(s*4.4),lf=.052*sin(g*3.14159)*step(.5,s)*step(s,2.9); k=smoothstep(.006+w,.006-w,abs(r-R)-.004)*step(.5,s)*step(s,2.95); k=max(k,smoothstep(w,-w,abs(abs(r-R)-.03-.02*g)-lf*.55)*step(.01,lf)); k=max(k,smoothstep(w,-w,max(abs(q.x)*1.7+q.y,-q.y)-.075)); }
+  else { vec4 s=vor(P*vec3(2.3,2.3,2.)+4.); float h=h1(s.xyz),g=smoothstep(.34,-.3,z); k=max(step(h,g*.62)*(.55+.45*step(h,.25)),0.); k*=smoothstep(.0,.03+w*2.,s.w); }
+  return clamp(k,0.,1.); }
 `;
 // Each finish may set: c colour, r roughness, m metalness, e light it gives off, b bump (object space). fd fades fine detail with distance.
 const F = {
@@ -47,7 +60,7 @@ const F = {
 };
 
 /** Uniforms shared by every material on one car: colours plus up to six dents (position, depth). */
-export const carUniforms = (cfg, mt) => ({ /** ride height, height, length, stripe design */ uDim: { value: mt ? new THREE.Vector4(mt.y0, mt.size[1], mt.size[2], [0, 3, 1, 2, 0, 3, 1, 3, 2][cfg.body - 14] ?? cfg.body % 4) : new THREE.Vector4() }, /** road dust, gathered while racing */ uDirt: { value: 0 }, uT: time, uC: { value: C(cfg.paint) }, uA: { value: C(cfg.accent) }, uGhost: { value: 0 }, uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
+export const carUniforms = (cfg, mt) => ({ /** ride height, height, length, stripe design */ uDim: { value: mt ? new THREE.Vector4(mt.y0, mt.size[1], mt.size[2], [0, 3, 1, 2, 0, 3, 1, 3, 2][cfg.body - 14] ?? cfg.body % 4) : new THREE.Vector4() }, uDecal: { value: cfg.decal || 0 }, /** road dust, gathered while racing */ uDirt: { value: 0 }, uT: time, uC: { value: C(cfg.paint) }, uA: { value: C(cfg.accent) }, uGhost: { value: 0 }, uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
 const VERT = `uniform vec4 uDent[${DENTS}]; varying vec3 vP,vO; varying float vDent; float dn(vec3 p){ return sin(p.x*9.+p.y*5.)*sin(p.y*11.+p.z*4.)*sin(p.z*8.-p.x*6.); }\n`;
 const DENT = `vP=position; vO=normal; vDent=0.; for(int i=0;i<${DENTS};i++){ vec4 d=uDent[i]; if(d.w>0.){ float w=smoothstep(1.25,.0,distance(position,d.xyz)); transformed-=normalize(d.xyz*vec3(1.,.25,1.))*d.w*w*(.85+.4*dn(position)); transformed.y-=d.w*w*.18; vDent+=w*d.w; } }`;
 
@@ -56,7 +69,7 @@ export function dress(mat, u, finish = -1) {
   const code = F[finish] || '', painted = finish >= 0; mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + DENT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGhost;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(uGhost>0.&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y)*2.,4.)<2.) discard;'); if (!painted) return;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LIB)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + LIB + DECAL)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 P=vP,O=normalize(vO),c=diffuseColor.rgb,e=vec3(0.),b=vec3(0.); float r=roughness,m=metalness,coat=1.,fr=clamp(dot(normalize(vNormal),normalize(vViewPosition)),0.,1.),fd=smoothstep(.03,.004,length(fwidth(P)));\n${code}
         ${finish < 4 ? `/* deep candy coat: bright where it faces you, dark and richer at the edges, with a fine sparkle */ ${finish === 0 ? 'c=mix(c*c*.55,c*1.12,smoothstep(.05,.75,fr));' + (lite ? '' : ' c*=1.+(h1(floor(P*520.))-.5)*.3*fd;') : ''}
         if(uDim.y>0.){ float X=abs(P.x),k=0.,sl=P.z+P.y*.9,top=smoothstep(.2,.4,O.y);
@@ -64,6 +77,7 @@ export function dress(mat, u, finish = -1) {
           else if(uDim.w<2.5){ vec2 q=pl(P,O)*vec2(9.,9.); q.x+=mod(floor(q.y),2.)*.5; float t=smoothstep(.1,-uDim.z*.5,P.z)*.37,d=length(fract(q)-.5),w=fwidth(q.x)+fwidth(q.y); w=min(w,.5); k=smoothstep(t+w,t-w,d+.02)*step(.001,t); }
           else k=band(-1.25,-.82,sl)+band(-.74,-.69,sl)+band(-1.38,-1.33,sl);
           k=clamp(k,0.,1.); c=mix(c,uA,k); m=mix(m,min(m,.15),k); r=mix(r,.42,k); coat*=1.-.65*k; /* satin stripes on gloss paint */ }` : ''}
+        if(uDecal>.5){ float k=decal(P,O,fd); vec3 dc=distance(uA,uC)<.22?(dot(uC,vec3(.33))>.4?vec3(.02):vec3(.85)):uA; c=mix(c,dc,k); e*=1.-k*.8; m=mix(m,min(m,.2),k); r=mix(r,.36,k); }
         ${finish !== 5 && finish !== 16 ? `if(uDim.y>0.){ /* gloss carbon along the sills, edged with a pinstripe */ float sy=uDim.x+uDim.y*(.2+.07*smoothstep(uDim.z*.1,-uDim.z*.45,P.z)),w=fwidth(P.y)+1e-4,sk=smoothstep(sy+w,sy-w,P.y),pn=band(sy,sy+.014,P.y); ${lite ? 'float wv=.5;' : 'vec2 q=pl(P,O)*46.; float wv=step(.5,fract((floor(q.x)+floor(q.y*.5+floor(q.x)*.5))*.5));'} c=mix(c,vec3(.012)+vec3(.03)*mix(.5,wv,fd),sk); c=mix(c,uA,pn); e*=1.-sk; r=mix(r,.3,sk); m=mix(m,.4,sk); b*=1.-sk; }` : ''}
         ${lite ? '' : 'if(uDirt>.02) c=mix(c,vec3(.075,.062,.05),smoothstep(.7,.2,P.y)*smoothstep(.3,.7,fb(P*vec3(5.,9.,5.)))*uDirt);'}
         { float s=smoothstep(.02,.16,vDent*(.45+1.1*fb(P*13.))); float bare=smoothstep(.16,.34,vDent*(.3+1.3*fb(P*vec3(22.,40.,9.)))); c=mix(c,c*.5+.01,s*.5); e*=1.-s*.7; c=mix(c,vec3(.34,.33,.32),bare); r=mix(r,.55,s); m=mix(m,.8,bare); coat*=1.-s*.8; b+=(vec3(fb(P*8.),fb(P*8.+5.),fb(P*8.+9.))-.5)*s*1.5; }

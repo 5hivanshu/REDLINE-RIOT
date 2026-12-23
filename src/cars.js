@@ -260,7 +260,7 @@ const KIT = [
   (k, a, [w, h, l], g, cfg) => { const r = new THREE.Mesh(new THREE.RingGeometry(2.42, 2.78, 96, 2), disc(cfg.accent)); r.rotation.x = PI / 2 - .1; r.position.y = .4; r.renderOrder = 5; k.add(r); for (let i = 0; i < 3; i++) { const m = k.live(k.add_(sph(.05 + i * .03, 18, 12), i === 1 ? M.chrome : g)); k.anim.push(t => { const q = t * (.9 - i * .2) + i * 2.3, R = 2.5 + i * .1; m.position.set(cos(q) * R, .4 + sin(q) * R * .1, sin(q) * R); }); } },
   (k, a, [w, h, l], g) => { k.add_(box(w * .62, .05, 1.1, .02), M.black, 0, h + .07, -.35); for (const x of [-.45, -.15, .15, .45]) { k.add_(cyl(.1, .08, .12, 20), M.black, x, h + .12, .3, PI / 2); k.add_(cyl(.085, .085, .02, 20), M.head, x, h + .12, .37, PI / 2); } k.both(box(.3, .34, .02, .008), a, w * .4, .32, -l / 2 + .55); k.add_(box(.7, .1, .14, .03), M.black, 0, .5, l / 2 + .02); k.both(cyl(.075, .075, .03, 18), M.head, .2, .5, l / 2 + .1, PI / 2); k.add_(box(.5, .16, .5, .05), M.dark, 0, h + .17, -.55); },
 ];
-export function buildKit(cfg, size, accent, glow) { const k = new Kit(); k.anim = []; KIT[cfg.kit](k, accent, size, glow, cfg); return k.fuse(); }
+export function buildKit(cfg, size, accent, glow) { const k = new Kit(); k.anim = []; KIT[cfg.spoil && cfg.kit === 1 ? 0 : cfg.kit](k, accent, size, glow, cfg); return k.fuse(); }
 export function buildTop(cfg, accent) { const k = new Kit(); k.anim = []; TOP[cfg.top](k, accent, cfg); return k.fuse(); }
 export const buildWheel = (type, accent) => wheel(type, accent).fuse();
 /** A brainrot body on its go-kart chassis. crown = where a topper sits. */

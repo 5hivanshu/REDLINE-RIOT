@@ -1,9 +1,10 @@
 // Riot Mode and combat rules, stepped with the physics: energy, activation, what an active car does, who took down whom. No drawing.
 import { ARCH, POINTS, RIOT, archOf, profileOf, stageOf } from './riotProfiles.js';
+import { hueOf } from './cosmetics.js';
 const { hypot, abs, min, max, floor, sin, cos } = Math, speed = c => hypot(c.vx, c.vz), int = v => Number.isInteger(v);
 const STAT = { dealt: 0, taken: 0, downs: 0, assists: 0, revenge: 0, shutdowns: 0, doubles: 0, triples: 0, riots: 0, deaths: 0, points: 0, chain: 0, top: 0, best: 0, passes: 0, misses: 0 };
 /** Everything Riot Mode keeps about one car. */
-export const riotState = c => Object.assign(c, { arch: archOf(c.cfg.body), prof: profileOf(c.cfg.body), energy: 0, stage: 0, riot: 0, riotCd: 0, riotN: 0, beat: 0, warned: 0, guard: 0, hitN: 0, fires: 0, numb: 0, stat: { ...STAT }, foes: new Map(), gaps: new Map(), seen: new Map(), nemesis: null, streak: 0, streakT: -99, lapAt: 0, scare: 0, kind: '' });
+export const riotState = c => Object.assign(c, { arch: archOf(c.cfg.body), prof: { ...profileOf(c.cfg.body), hue: hueOf(c.cfg, profileOf(c.cfg.body).hue) }, energy: 0, stage: 0, riot: 0, riotCd: 0, riotN: 0, beat: 0, warned: 0, guard: 0, hitN: 0, fires: 0, numb: 0, stat: { ...STAT }, foes: new Map(), gaps: new Map(), seen: new Map(), nemesis: null, streak: 0, streakT: -99, lapAt: 0, scare: 0, kind: '' });
 
 export function createRiot(race) {
   const emit = (...a) => race.emit(...a), T = race.track, alive = c => race.live && !c.out && !c.finish;
