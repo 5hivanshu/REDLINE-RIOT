@@ -59,7 +59,7 @@ export class Race {
   }
   /** A pose some metres ahead of a car (behind it when negative) and to its right, wherever it is racing. */
   spot(c, ahead, side = 0) { const T = this.track; if (!T.open) return T.at(c.s + ahead, c.loc.lat + side); const s = sin(c.h), k = cos(c.h), g = sign(ahead); let x = c.x, y = c.y, z = c.z; for (let d = 1; d <= abs(ahead); d++) { const X = c.x + s * d * g, Z = c.z + k * d * g, h = T.surface(X, Z, y)[0]; if (T.blocked(X, Z, h, 1.8)) break; x = X; y = h; z = Z; } if (side && !T.blocked(x - k * side, z + s * side, y, 1)) { x -= k * side; z += s * side; } return T.pose(x, z, c.h, y); }
-  heal(c, n) { c.hp = min(100, c.hp + n * c.mod.heal); }
+  heal(c, n) { const was = c.hp; c.hp = min(100, c.hp + n * c.mod.heal); if (c.hp > was) this.emit('healed', c, c.hp - was); }
   /** why: flipped, stuck, outside, below, above, destroyed, manual or invalid. Kept in `resets` for tools/resets.mjs. */
   reset(c, why = 'manual') {
     const v = speed(c), near = { zone: c.zone || null, hazards: this.hazards.filter(h => hypot(h.x - c.x, h.z - c.z) < 12).length, cars: this.cars.filter(o => o !== c && hypot(o.x - c.x, o.z - c.z) < 12).length, ramp: this.track.ramps.some(r => { const d = this.track.wrap(c.s - r.s); return d > -5 && d < r.len + 60; }) };
@@ -86,10 +86,16 @@ export class Race {
     if (!this.live || c.slamCd > 0 || c.out || c.finish || c.ghost > 0 || c.air > .2 || c.tank < .2) return false; const o = this.prey(c); if (!o) return false;
     c.tank -= .2; c.slamCd = 4; const e = { k: 'slam', id: c.id, to: o.id }; this.event(e); this.send(e); return true;
   }
+  /** The rival a missile or a grapple would go for now, or null. */
+  aim(c, k) {
+    if (this.track.open) { const far = k === 'missile' ? 110 : 60, l = this.cars.filter(o => o !== c && !o.out && !o.finish && !this.mates(c, o)).map(o => { const X = o.x - c.x, Z = o.z - c.z, d = hypot(X, Z); return [o, d * (1.6 - (X * sin(c.h) + Z * cos(c.h)) / (d || 1)), d]; }).filter(a => a[2] < far && a[1] < a[2] * 1.5).sort((a, b) => a[1] - b[1])[0]; return l ? l[0] : null; }
+    const t = this.cars.filter(o => o !== c && !o.finish && o.prog > c.prog).sort((a, b) => a.prog - b.prog)[0]; return t && t.prog - c.prog < (k === 'missile' ? 320 : 130) ? t : null;
+  }
+  /** Everyone a shockwave or an EMP would reach now. */
+  reach(c, k) { return this.cars.filter(o => o !== c && !o.out && !this.mates(c, o) && (k === 'shock' ? hypot(o.x - c.x, o.z - c.z) < 26 : this.track.open ? hypot(o.x - c.x, o.z - c.z) < 45 : o.prog > c.prog && o.prog - c.prog < 190)); }
   cast(c, k, sig = 0) {
     const e = { k, id: c.id, sig, n: `${c.id}-${++this.next}` };
-    if (this.track.open && (k === 'missile' || k === 'grapple')) { const far = k === 'missile' ? 110 : 60, l = this.cars.filter(o => o !== c && !o.out && !o.finish && !this.mates(c, o)).map(o => { const X = o.x - c.x, Z = o.z - c.z, d = hypot(X, Z); return [o, d * (1.6 - (X * sin(c.h) + Z * cos(c.h)) / (d || 1)), d]; }).filter(a => a[2] < far && a[1] < a[2] * 1.5).sort((a, b) => a[1] - b[1])[0]; e.to = l ? l[0].id : -1; }
-    else if (k === 'missile' || k === 'grapple') { const t = this.cars.filter(o => o !== c && !o.finish && o.prog > c.prog).sort((a, b) => a.prog - b.prog)[0]; e.to = t && t.prog - c.prog < (k === 'missile' ? 320 : 130) ? t.id : -1; }
+    if (k === 'missile' || k === 'grapple') e.to = this.aim(c, k)?.id ?? -1;
     this.event(e); this.send(e);
   }
   /** Applies a skill event, local or received. Timers run everywhere for visuals; forces and damage only touch local cars. */
@@ -102,26 +108,26 @@ export class Race {
     if (e.k === 'bash') { const o = this.get(e.to); if (!o || !o.local || o === c || c.local || !(c.slam > 0) || o.out) return; const X = o.x - c.x, Z = o.z - c.z, l = hypot(X, Z) || 1; if (l > 16) return; c.slam = 0; this.emit('slammed', o, c); this.shove(o, X / l, Z / l); this.strike(o, 0, .5, 0, 12, c.id, 'slam'); return; }
     if (e.k === 'down') { if (!c.local) this.riot.down(e); return; }
     if (!Object.hasOwn(SKILLS, e.k)) return;
-    const S = {
+    let up = 0; const S = {
       surge: () => { c.boost = 3.1; }, shield: () => { c.shield = 8; c.boost = max(c.boost, .6); }, ghost: () => { c.ghost = 5; c.boost = max(c.boost, .8); }, rail: () => { c.rail = 6; c.boost = max(c.boost, .8); }, titan: () => { c.titan = 6; c.boost = max(c.boost, 2); this.mass(c); }, blaze: () => { c.blaze = 3.2; c.boost = max(c.boost, 1.2); }, well: () => { c.well = 3; c.boost = max(c.boost, 1.6); },
-      repair: () => { if (c.local) this.heal(c, 100); c.boost = max(c.boost, .7); }, leap: () => { if (c.local) this.kick(c, sin(c.h) * 8, 5.5, cos(c.h) * 8); c.boost = max(c.boost, 1.6); },
+      repair: () => { const was = c.hp; if (c.local) this.heal(c, 100); up = c.hp - was; c.boost = max(c.boost, .7); }, leap: () => { if (c.local) this.kick(c, sin(c.h) * 8, 5.5, cos(c.h) * 8); c.boost = max(c.boost, 1.6); },
       missile: () => { if (this.missiles.length < 24) this.missiles.push({ n: String(e.n), own: c.id, to: Number.isInteger(e.to) ? e.to : -1, s: c.s + 4, lat: c.loc.lat, x: c.x, y: c.y + .9, z: c.z, h: c.h, t: 0, v: 55 + speed(c) }); },
       grapple: () => { c.hookTo = this.get(e.to) || null; if (c.hookTo) c.hook = 1.7; else c.boost = 1.2; },
-      shock: () => { for (const o of near(26)) { const dx = o.x - c.x, dz = o.z - c.z, d = hypot(dx, dz) || 1, p = 6 + 11 * (1 - d / 26); this.strike(o, dx / d * p, 4, dz / d * p, 10, c.id, 'skill'); } },
-      emp: () => { for (const o of others) if ((T.open ? hypot(o.x - c.x, o.z - c.z) < 45 : o.prog > c.prog && o.prog - c.prog < 190) && !this.blocked(o)) { o.emp = 2.3; this.riot.gain(c, RIOT.skill, 'skill', o); this.emit('zapped', o, c); } },
+      shock: () => { for (const o of this.reach(c, 'shock')) { const dx = o.x - c.x, dz = o.z - c.z, d = hypot(dx, dz) || 1, p = 6 + 11 * (1 - d / 26); this.strike(o, dx / d * p, 4, dz / d * p, 10, c.id, 'skill'); } },
+      emp: () => { for (const o of this.reach(c, 'emp')) if (!this.blocked(o, c.id)) { o.emp = 2.3; this.riot.gain(c, RIOT.skill, 'skill', o); this.emit('zapped', o, c); } },
       oil: () => { for (const d of [5, 12, 19]) { const p = this.spot(c, -d, d === 12 ? 2 : -1); this.hazard({ k: 'oil', own: c.id, x: p.x, y: p.y, z: p.z, r: 2.6, life: 14 }); } },
       warp: () => { this.emit('warp', c); if (c.local && T.open) { const p = this.spot(c, 26); this.put(c, p, p.h, max(16, speed(c))); } else if (c.local) { const g = T.gap, far = g && c.s + 32 > g.s - 30 && c.s < g.end ? g.end + 6 - c.s : 32, v = max(30, speed(c)); this.put(c, T.at(c.s + far, cl(c.loc.lat, -5, 5)), T.at(c.s + far).h, v); c.prog += far; } c.ghost = max(c.ghost, 1.2); },
     };
     S[e.k](); if (e.sig && e.k === c.st.ab) for (const [k, v] of Object.entries(c.st.tw)) if (k === 'tank') c.tank = min(1, c.tank + v); else if (k === 'hp') { if (c.local) this.heal(c, v); } else c[k] = max(c[k], v);
-    this.emit('skill', c, { k: e.k, sig: !!e.sig });
+    this.emit('skill', c, { k: e.k, sig: !!e.sig, ...'to' in e && { to: e.to }, up });
   }
   hazard(o) { if (this.hazards.length < 220) this.hazards.push({ ...o, t: 0, n: ++this.next }); }
   kick(c, x, y, z) { c.body.applyImpulse({ x: x * c.m, y: y * c.m, z: z * c.m }, true); c.noise = .05; }
   /** True (and uses up the shield) when a car is protected. */
-  blocked(c) { if (c.ghost > 0) return true; if (c.shield > 0) { c.shield = 0; this.emit('blocked', c); return true; } return false; }
+  blocked(c, by) { if (c.ghost > 0) return true; if (c.shield > 0) { c.shield = 0; this.emit('blocked', c, by); return true; } return false; }
   /** Same side, and friendly fire is off. */
   mates(a, b) { return !!a.team && a.team === b?.team && !this.rules.ff; }
-  strike(c, x, y, z, dmg, by, kind = 'skill') { const o = this.get(by); if (o && o !== c && this.mates(c, o) || this.blocked(c)) return; if (o && o !== c && kind === 'skill') this.riot.gain(o, RIOT.skill, 'skill', c); if (!c.local) return; this.blame(c, by, kind); dmg *= c.pk.calm; const k = (c.titan ? .3 : 1) * c.pk.calm; this.kick(c, x * k, y * k, z * k); c.body.applyTorqueImpulse({ x: 0, y: (rnd() - .5) * 7 * c.m * k, z: (rnd() - .5) * 1.5 * c.m * k }, true); this.hurt(c, dmg, unrot(c.q, -x, -y, -z), by); }
+  strike(c, x, y, z, dmg, by, kind = 'skill') { const o = this.get(by); if (o && o !== c && this.mates(c, o) || this.blocked(c, by)) return; if (o && o !== c && kind === 'skill') this.riot.gain(o, RIOT.skill, 'skill', c); if (!c.local) return; this.blame(c, by, kind); dmg *= c.pk.calm; const k = (c.titan ? .3 : 1) * c.pk.calm; this.kick(c, x * k, y * k, z * k); c.body.applyTorqueImpulse({ x: 0, y: (rnd() - .5) * 7 * c.m * k, z: (rnd() - .5) * 1.5 * c.m * k }, true); this.hurt(c, dmg, unrot(c.q, -x, -y, -z), by); }
   /** A slam throws the rival sideways and leaves their tyres sliding for a moment. */
   shove(o, x, z) { if (o.ghost > 0 || o.shield > 0) return; const p = (o.titan ? 1.5 : 6) / (o.riot > 0 ? o.arch.mass : 1) * o.pk.calm; this.kick(o, x * p, 0, z * p); if (!o.titan) o.slick = max(o.slick, .28 * o.pk.calm); }
   /** Remember who hit a car last, so a wreck within 4 s counts as their takedown. */
@@ -263,13 +269,13 @@ export class Race {
       if (!c.local || c.out) continue;
       for (const b of this.orbs) if (!b.off && abs(c.x - b.x) < 2.3 && hypot(b.x - c.x, b.z - c.z) < 2.3 && abs(c.y - b.y) < 3) {
         b.off = rare; this.emit('orb', c, b); if (c.finish) continue;
-        if (c.item || c.offer) c.tank = min(1, c.tank + .35); else { c.offer = this.roll(c); c.offerT = 4; if (c.bot) this.pick(c, Math.floor(rnd() * 3)); }
+        if (c.item || c.offer) { const was = c.tank; c.tank = min(1, c.tank + .35); this.emit('spare', c, c.tank - was); } else { c.offer = this.roll(c); c.offerT = 4; if (c.bot) this.pick(c, Math.floor(rnd() * 3)); }
       }
       for (const b of this.cans) if (!b.off && abs(c.x - b.x) < 2.2 && hypot(b.x - c.x, b.z - c.z) < 2.2 && abs(c.y - b.y) < 3) { b.off = rare; c.tank = min(1, c.tank + .4); this.emit('can', c, b); }
       for (const b of this.drops) if (!b.off && abs(c.x - b.x) < 2.6 && hypot(b.x - c.x, b.z - c.z) < 2.6 && abs(c.y - b.y) < 3) { this.grab(c, b); this.send({ k: 'drop', id: c.id, n: b.n }); }
       if (c.offer && (c.offerT -= H) <= 0) this.pick(c, 0);
       if (!c.air) for (const p of T.pads) if ((T.open ? hypot(c.x - p.x, c.z - p.z) < 2.8 : abs(T.wrap(c.s - p.s)) < 3 && abs(c.loc.lat - p.lat) < 2.2) && c.boost < .8) { c.boost = 1.1; c.tank = min(1, c.tank + .12); this.emit('pad', c); }
-      for (const h of this.hazards) if ((h.own !== c.id || h.t > 1.5) && hypot(h.x - c.x, h.z - c.z) < h.r && abs(c.y - h.y) < 1 && c.ghost <= 0 && !this.mates(c, this.get(h.own))) { if (h.k === 'oil') { if (!c.slick) { this.emit('slip', c); this.blame(c, h.own, 'oil'); this.riot.gain(this.get(h.own) || {}, RIOT.skill, 'skill', c); } c.slick = .9; } else { c.dragT = 5; if (!c.burn || this.t - c.burn > .5) { c.burn = this.t; if (c.shield <= 0) this.blame(c, h.own, 'fire'), this.riot.gain(this.get(h.own) || {}, RIOT.skill, 'skill', c), this.hurt(c, 5, [0, -1, 0], h.own); } } }
+      for (const h of this.hazards) if ((h.own !== c.id || h.t > 1.5) && hypot(h.x - c.x, h.z - c.z) < h.r && abs(c.y - h.y) < 1 && c.ghost <= 0 && !this.mates(c, this.get(h.own))) { if (h.k === 'oil') { if (!c.slick) { this.emit('slip', c, h.own); this.blame(c, h.own, 'oil'); this.riot.gain(this.get(h.own) || {}, RIOT.skill, 'skill', c); } c.slick = .9; } else { c.dragT = 5; if (!c.burn || this.t - c.burn > .5) { c.burn = this.t; if (c.shield <= 0) this.blame(c, h.own, 'fire'), this.riot.gain(this.get(h.own) || {}, RIOT.skill, 'skill', c), this.hurt(c, 5, [0, -1, 0], h.own); } } }
     }
     for (const h of this.hazards) h.t += H; if (this.hazards.length) this.hazards = this.hazards.filter(h => h.t < h.life);
   }
@@ -281,7 +287,7 @@ export class Race {
   }
   hunt() {
     const T = this.track; for (const m of this.missiles) {
-      m.t += H; if (T.open) { this.seek(m); continue; } m.v = min(112, m.v + 40 * H); m.s += m.v * H; const o = m.to >= 0 && this.get(m.to); if (o) { m.lat += cl(o.loc.lat - m.lat, -9 * H, 9 * H); const g = T.wrap(o.s - m.s); if (g < 2.5 && g > -14) { m.t = 99; this.emit('boom', o); this.strike(o, sin(o.h) * -6, 5.5, cos(o.h) * -6, 24, m.own, 'skill'); } }
+      m.t += H; if (T.open) { this.seek(m); continue; } m.v = min(112, m.v + 40 * H); m.s += m.v * H; const o = m.to >= 0 && this.get(m.to); if (o) { m.lat += cl(o.loc.lat - m.lat, -9 * H, 9 * H); const g = T.wrap(o.s - m.s); if (g < 2.5 && g > -14) { m.t = 99; this.emit('boom', o, m.own); this.strike(o, sin(o.h) * -6, 5.5, cos(o.h) * -6, 24, m.own, 'skill'); } }
       const p = T.at(m.s, m.lat); m.x = p.x; m.y = p.y + .9; m.z = p.z; m.h = p.h; if (o?.out || o?.finish || m.t > (o ? 9 : 2.5)) m.t = 99;
     } if (this.missiles.length) this.missiles = this.missiles.filter(m => m.t < 99);
   }
@@ -289,7 +295,7 @@ export class Race {
   /** A missile in an open arena flies itself: turns towards its rival, ends at the first wall. */
   seek(m) {
     const T = this.track, o = m.to >= 0 && this.get(m.to); m.v = min(58, m.v + 30 * H); if (o) { m.h += cl(angDiff(atan2(o.x - m.x, o.z - m.z), m.h), -2.4 * H, 2.4 * H); m.y += cl(o.y + .7 - m.y, -7 * H, 7 * H); } m.x += sin(m.h) * m.v * H; m.z += cos(m.h) * m.v * H;
-    if (o && hypot(o.x - m.x, o.z - m.z) < 2.6 && abs(o.y - m.y) < 3) { m.t = 99; this.emit('boom', o); this.strike(o, sin(m.h) * 6, 5, cos(m.h) * 6, 24, m.own, 'skill'); } else if (o?.out || m.t > (o ? 5 : 2) || T.blocked(m.x, m.z, m.y - .4, 0)) m.t = 99;
+    if (o && hypot(o.x - m.x, o.z - m.z) < 2.6 && abs(o.y - m.y) < 3) { m.t = 99; this.emit('boom', o, m.own); this.strike(o, sin(m.h) * 6, 5, cos(m.h) * 6, 24, m.own, 'skill'); } else if (o?.out || m.t > (o ? 5 : 2) || T.blocked(m.x, m.z, m.y - .4, 0)) m.t = 99;
   }
 
   /* ---------- bots ---------- */
