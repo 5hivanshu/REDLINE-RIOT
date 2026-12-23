@@ -283,7 +283,7 @@ export function createWorld(scene, renderer, quality) {
     async function loose() { // loose cones, barrels and tyres (moved by the physics)
       const cone = mergeGeometries([new THREE.CylinderGeometry(.035, .17, .62, 14).translate(0, .04, 0), new THREE.BoxGeometry(.42, .04, .42).translate(0, -.29, 0)]), cm = patch(std('#ff5a14', .55), { f: 'float y=vO.y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85),step(-.02,y)*step(y,.13));', dv: 'varying vec3 vO;', v: 'vO=position;' }); const mk = (g, m, n) => { const x = new THREE.InstancedMesh(g, m, n); x.castShadow = x.receiveShadow = true; x.frustumCulled = false; x.count = 0; G.add(x); return x; };
       const [[bg, bm]] = await prop('props/Barrel_01'), [[tyg, tym]] = await prop('props/old_tyre'); if (G !== G0) return false; const c0 = bg.boundingBox || (bg.computeBoundingBox(), bg.boundingBox), b2 = bg.clone().translate(0, -(c0.max.y + c0.min.y) / 2, 0), t2 = tyg.clone(); t2.computeBoundingBox(); b2.userData = {}; t2.userData = {}; /* a copy shares the original's "never free" mark: these two belong to this arena alone */ const tb = t2.boundingBox, ts_ = tb.getSize(V3()); if (ts_.y > ts_.z) t2.rotateX(PI / 2); t2.center();
-      dyn = { cone: mk(cone, cm, 60), barrel: mk(b2, bm, 30), tyre: mk(t2, tym, 40) }; return true;
+      dyn = { cone: mk(cone, cm, 60), barrel: mk(b2, bm, 30), tyre: mk(t2, tym, 40), crate: mk(new THREE.BoxGeometry(.8, .8, .8), patch(std('#a5713c', .85), { dv: 'varying vec3 vO;', v: 'vO=position;', f: 'vec3 q=abs(vO); float hi=max(q.x,max(q.y,q.z)),lo=min(q.x,min(q.y,q.z)),md=q.x+q.y+q.z-hi-lo; float rim=step(.3,md),gap=smoothstep(.03,.012,abs(fract(vO.y*5.)-.5)*.2)*(1.-rim); diffuseColor.rgb*=(rim>.5?.72:1.)*(1.-.6*gap)*(.86+.28*fract(sin(floor(vO.y*5.+.5)*41.3)*91.7));' }), 40) }; return true;
     }
 
     { const s = site; site = null; arches = id === 'bay' ? [] : buildFestival({ T, id: own === 'solar' ? own : id, bridge, night: L.night, site: s, add, inst, anim, patch, hAt, free, random, canvas, font: FONT, dens }); }
@@ -414,6 +414,6 @@ export function createWorld(scene, renderer, quality) {
     },
     lights(n) { lamps.forEach((m, i) => m.material.color.set(n === 4 ? '#2dff6a' : i < n ? '#ff2018' : '#1a0506').multiplyScalar(n === 4 || i < n ? 6 : 1)); },
     /** Draw loose props where the physics left them. */
-    props(list) { const n = {}; for (const p of list) { const m = dyn[p.k]; if (!m) continue; const i = n[p.k] = (n[p.k] ?? -1) + 1, t = p.body.translation(), r = p.body.rotation(); D.position.set(t.x, t.y, t.z); D.quaternion.set(r.x, r.y, r.z, r.w); D.scale.setScalar(1); D.updateMatrix(); m.setMatrixAt(i, D.matrix); } for (const k in dyn) { dyn[k].count = (n[k] ?? -1) + 1; dyn[k].instanceMatrix.needsUpdate = true; } },
+    props(list) { const n = {}; for (const p of list) { const m = dyn[p.k]; if (!m || p.gone) continue; const i = n[p.k] = (n[p.k] ?? -1) + 1, t = p.body.translation(), r = p.body.rotation(); D.position.set(t.x, t.y, t.z); D.quaternion.set(r.x, r.y, r.z, r.w); D.scale.setScalar(1); D.updateMatrix(); m.setMatrixAt(i, D.matrix); } for (const k in dyn) { dyn[k].count = (n[k] ?? -1) + 1; dyn[k].instanceMatrix.needsUpdate = true; } },
   };
 }

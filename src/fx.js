@@ -190,6 +190,8 @@ export function makeFx(scene) {
       if (car.well > 0 && hit(5)) ring(car.vis.x, car.vis.y, car.vis.z, '#8a5cff', 26, .8, true);
     },
     sparks(x, y, z, n = 14, col = '#ffb347', v = 9) { for (let i = 0; i < n; i++) spawn(x, y, z, R(v), rnd() * v * .8, R(v), { life: .25 + rnd() * .5, s: .07 + rnd() * .07, c: col, k: 9, g: 22, drag: .5 }); },
+    /** A wooden crate bursts: planks and dust fly on the way the car was going. */
+    splinters(p, c) { for (let i = 0; i < (lite ? 9 : 18); i++) spawn(p.x + R(.4), p.y + R(.4), p.z + R(.4), c.vx * (.35 + rnd() * .5) + R(4), 2 + rnd() * 5, c.vz * (.35 + rnd() * .5) + R(4), { life: .9 + rnd() * .8, s: .1 + rnd() * .16, c: ['#8a5a2c', '#b98a52', '#5f3d1d'][i % 3], a: 1, k: .8, g: 16, drag: .3 }); spawn(p.x, p.y, p.z, c.vx * .3, 1, c.vz * .3, { life: .7, s: .8, grow: 3, c: '#b59a78', k: .8, a: .3, drag: 1.5 }); },
     debris(car, d, n) { const p = at(car, d[0] * 1.1, .5 + d[1] * .3, d[2] * 2.1), w = rot(car.vis.q, d[0], 0, d[2]); for (let i = 0; i < n; i++) spawn(...p, car.vx * .5 + w[0] * 3 + R(5), 2 + rnd() * 5, car.vz * .5 + w[2] * 3 + R(5), { life: 1 + rnd(), s: .1 + rnd() * .12, c: ['#1a1b1d', car.cfg.paint, '#9aa0a6'][i % 3], a: 1, k: .8, g: 17, drag: .2 }); api.sparks(...p, n * 2, '#ffb347', 6 + n * .3); },
     boom(x, y, z, k = 1) { /* k = how much fire: less when you are about to drive through it */ // white flash, rolling fireball, burning scraps, then a tall column of smoke
       for (let i = 0; i < 3; i++) spawn(x, y + 1.2, z, 0, 0, 0, { life: .1 + i * .05, s: (9 - i * 2) * k, c: '#ffd9a0', k: 1.5 - i * .4 });

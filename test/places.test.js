@@ -22,3 +22,8 @@ test('the picture settings cannot reach the race: nothing the physics loads know
   const seen = new Set(), walk = f => { if (seen.has(f)) return; seen.add(f); for (const [, p] of fs.readFileSync(f, 'utf8').matchAll(/from '(\.[^']+)'/g)) walk(new URL(p, new URL('file:///' + process.cwd().replaceAll('\\', '/') + '/' + f)).pathname.split('/src/')[1].replace(/^/, 'src/')); };
   walk('src/race.js'); assert.ok(seen.size > 12); for (const f of ['tier', 'fit', 'world', 'fx', 'paint', 'settings', 'main']) assert.ok(!seen.has(`src/${f}.js`), f);
 });
+test('a crate bursts when hit hard, leaves nothing behind to hit, and is whole again in the next race', () => {
+  const T = makeTrack(ARENAS[1]), mk = log => { const r = new Race(T, [newCar(0, stock(14), 0, true, false)], { props: T.props, emit: (k, c, p) => k === 'smash' && log.push(p) }); r.live = true; return r; }, log = [], r = mk(log), c = r.cars[0], p = r.crates[0], q = T.nearest?.(p.x, p.z) || T.locate(p.x, p.z);
+  const run = (r, c, v) => { const a = T.at(q.s - 8, q.lat); r.put(c, a, a.h, v); for (let i = 0; i < 50; i++) { c.body.setLinvel({ x: Math.sin(a.h) * v, y: 0, z: Math.cos(a.h) * v }, true); r.tick(1 / 60); } };
+  run(r, c, 4); assert.equal(log.length, 0, 'a slow touch only pushes it'); run(r, c, 25); assert.ok(log.length >= 1); for (const p of log) assert.equal(p.body.isEnabled(), false); r.free(); const two = mk([]); assert.ok(two.crates.every(p => !p.gone && p.body.isEnabled())); two.free();
+});

@@ -51,7 +51,7 @@ export class Race {
       c.col = w.createCollider(RAPIER.ColliderDesc.roundCuboid(.85, .26, 2.1, .1).setTranslation(0, .62, 0).setDensity(0).setFriction(.3).setRestitution(.18).setCollisionGroups(DRIVE), b);
       c.loc = p; this.put(c, p, p.h, 0); c.prog = track.open ? 0 : p.s - track.L; c.vis = { x: c.x, y: c.y, z: c.z, q: c.q };
     }
-    this.riot = createRiot(this); this.props = props.map(p => { const b = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y + p.h / 2 + .02, p.z).setSleeping(true)); w.createCollider(RAPIER.ColliderDesc.cylinder(p.h / 2, p.r).setMass(p.m).setFriction(.7).setRestitution(.3).setCollisionGroups(mask(PROP, GROUND | CAR | PROP)), b); return { ...p, body: b }; }); this.mode = mode ? new Mode(this, mode) : null;
+    this.riot = createRiot(this); this.props = props.map(p => { const b = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y + p.h / 2 + .02, p.z).setSleeping(true)); w.createCollider(RAPIER.ColliderDesc.cylinder(p.h / 2, p.r).setMass(p.m).setFriction(.7).setRestitution(.3).setCollisionGroups(mask(PROP, GROUND | CAR | PROP)), b); return { ...p, body: b }; }); this.crates = this.props.filter(p => p.k === 'crate'); this.mode = mode ? new Mode(this, mode) : null;
     this.stage = createStage(this, (x, y, z, hx, hy, hz, ry) => slab(x, y, z, hx, hy, hz, ry), turn, !!this.rules.events);
   }
   free() { this.world?.free(); this.world = null; }
@@ -145,10 +145,12 @@ export class Race {
   /* ---------- stepping ---------- */
   tick(dt, inputs = {}) {
     if (!this.world) return; this.acc += min(dt, 1.6);
-    while (this.acc >= H) { this.acc -= H; this.sub(inputs); }
+    while (this.acc >= H) { this.acc -= H; this.sub(inputs); } this.smash();
     const f = this.acc / H;
     for (const c of this.cars) { const a = c.prev || c, v = c.vis, n = {}; for (const k of 'xyz') v[k] = a[k] + (c[k] - a[k]) * f; const s = a.q.x * c.q.x + a.q.y * c.q.y + a.q.z * c.q.z + a.q.w * c.q.w < 0 ? -1 : 1; let l = 0; for (const k of 'xyzw') { n[k] = a.q[k] + (c.q[k] * s - a.q[k]) * f; l += n[k] ** 2; } l = sqrt(l); for (const k of 'xyzw') n[k] /= l; v.q = n; }
   }
+  /** Wooden crates burst when a car hits them hard. Every machine does this for itself: a crate weighs too little to decide a race. */
+  smash() { for (const p of this.crates) if (!p.gone) { const t = p.body.translation(); for (const c of this.cars) if (!c.out && abs(t.y - c.y) < 2.2 && hypot(t.x - c.x, t.z - c.z) < 2.7 && hypot(c.vx, c.vz) > 8) { p.gone = true; Object.assign(p, { x: t.x, y: t.y, z: t.z }); p.body.setEnabled(false); this.emit('smash', c, p); break; } } }
   sub(inputs) {
     const { cars, emit, track: T, world } = this, dt = H; if (this.live) { this.t += dt; this.stage.tick(); } const windy = (T.def.wind || this.sky.at(this.t).wind > .5) && this.live && this.gust() > .3; if (windy && !this.windy) for (const c of cars) if (c.local && !c.bot) emit('gust', c); this.windy = windy;
     const lead = max(...cars.filter(c => !c.bot).map(c => c.prog), -1e9);

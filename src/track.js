@@ -59,8 +59,8 @@ export function makeTrack(def) {
   if (route) { const s = (route.a + route.b) / 2 * DS, p = T.at(s, route.lat); T.cans.push({ s, lat: route.lat, x: p.x, y: p.y, z: p.z }); } // something to find on the second road
   T.orbs = def.orbs.flatMap(u => [-.68, -.23, .23, .68].map(q => { const p = T.at(u * L, q * def.half); return { s: u * L, lat: q * def.half, x: p.x, y: p.y, z: p.z }; }));
   // Things to knock over: cones on corner entries, barrels and tyres on the verges. Same spots for everyone.
-  const KIND = { cone: { r: .19, h: .66, m: 5 }, barrel: { r: .3, h: .87, m: 24 }, tyre: { r: .32, h: .24, m: 9 } }; T.props = [];
+  const KIND = { cone: { r: .19, h: .66, m: 5 }, barrel: { r: .3, h: .87, m: 24 }, tyre: { r: .32, h: .24, m: 9 }, crate: { r: .44, h: .8, m: 14 } }; T.props = [];
   const put = (k, s, lat, up = 0) => { const p = T.at(s, lat); if (T.lane(p.i, lat)) return; /* nothing in the mouth of the second road */ T.props.push({ k, ...KIND[k], x: p.x, y: p.y + up, z: p.z }); };
-  for (let i = 0, last = -99; i < N; i++) if (Math.abs(K[i]) > .011 && Math.abs(K[w(i - 12)]) <= .011 && i - last > 45) { last = i; const o = Math.sign(K[i]), s = i * DS; for (let q = 0; q < 5; q++) put('cone', s - 34 + q * 5, o * (def.half + 1.1)); put('barrel', s + 6, -o * (def.half + 1.6)); put('barrel', s + 7.2, -o * (def.half + 1.4)); for (let h = 0; h < 3; h++) put('tyre', s + 14, -o * (def.half + 1.5), h * .25); }
-  T.props = T.props.slice(0, 90); cache.set(def.id, T); return T;
+  for (let i = 0, last = -99; i < N; i++) if (Math.abs(K[i]) > .011 && Math.abs(K[w(i - 12)]) <= .011 && i - last > 45) { last = i; const o = Math.sign(K[i]), s = i * DS; for (let q = 0; q < 5; q++) put('cone', s - 34 + q * 5, o * (def.half + 1.1)); put('barrel', s + 6, -o * (def.half + 1.6)); put('barrel', s + 7.2, -o * (def.half + 1.4)); put('crate', s + 22, -o * (def.half + .9)); put('crate', s + 23.2, -o * (def.half + 1.7)); put('crate', s + 22.6, -o * (def.half + 1.3), .82); for (let h = 0; h < 3; h++) put('tyre', s + 14, -o * (def.half + 1.5), h * .25); }
+  T.props = T.props.slice(0, 112); cache.set(def.id, T); return T;
 }

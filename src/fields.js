@@ -1,7 +1,7 @@
 // Open battle arenas: the same questions a circuit answers (track.js), but for a yard you can drive through in any direction and on more than one level.
 // Pure maths, no drawing: physics, bots, tests and the scenery (battle.js) all read this one layout.
 const { sin, cos, abs, min, max, hypot, PI } = Math, cl = (v, a, b) => v < a ? a : v > b ? b : v;
-const KIND = { cone: { r: .19, h: .66, m: 5 }, barrel: { r: .3, h: .87, m: 24 }, tyre: { r: .32, h: .24, m: 9 } };
+const KIND = { cone: { r: .19, h: .66, m: 5 }, barrel: { r: .3, h: .87, m: 24 }, tyre: { r: .32, h: .24, m: 9 }, crate: { r: .44, h: .8, m: 14 } };
 /** Box: middle, size across / along its heading, bottom and top. A ramp is a box whose top climbs from `lo` to `y1` along its heading. */
 const box = (k, x, z, w, l, y1, o = {}) => ({ k, x, z, w, l, y0: 0, y1, ry: 0, ...o }), ramp = (x, z, w, l, y1, ry, o = {}) => box('ramp', x, z, w, l, y1, { ry, lo: 0, ...o });
 
@@ -30,11 +30,11 @@ export const FIELDS = [
   { id: 'pit', name: 'Iron Pit', line: 'Scrapyard at sunset. Four ways up, plenty of ways down', level: 2, pace: 1, wind: 0, open: true, hx: 92, hz: 66, vmax: .5, solids: pit(),
     grid: ring(6, 84, 58, .3), orbs: P([0, 11], [0, -11], [52, 50], [-52, 50], [52, -50], [-52, -50], [70, 0], [-70, 0], [15, 50], [-15, -50]), cans: P([11, 0], [-11, 0], [0, 40], [0, -40], [62, 40], [-62, -40], [-62, 40], [62, -40]), pads: P([0, 60, PI / 2], [0, -60, -PI / 2], [86, 30, PI], [-86, -30, 0]),
     drops: P([11, 11], [-11, -11], [52, 12], [-52, 12], [52, -12], [-52, -12], [28, 38], [-28, -38], [84, -52], [-84, 52]), exits: P([84, 54], [-84, 54], [84, -54], [-84, -54]),
-    props: P(['barrel', 40, 8], ['barrel', 41, 9], ['barrel', 40.4, 9.6], ['barrel', -40, -8], ['barrel', -41, -9], ['tyre', 20, 36], ['tyre', 20.6, 36.8], ['tyre', -20, -36], ['tyre', -20.7, -36.5], ['barrel', 66, 30], ['barrel', 67, 31], ['barrel', -66, -30], ['barrel', -67, -31], ['cone', 26, -8], ['cone', 26, 8], ['cone', -26, -8], ['cone', -26, 8], ['tyre', 62, -52], ['tyre', 62.8, -52.4], ['tyre', -62, 52], ['tyre', -62.8, 52.4], ['barrel', 4, 38], ['barrel', -4, -38]) },
+    props: P(['barrel', 40, 8], ['barrel', 41, 9], ['barrel', 40.4, 9.6], ['barrel', -40, -8], ['barrel', -41, -9], ['tyre', 20, 36], ['tyre', 20.6, 36.8], ['tyre', -20, -36], ['tyre', -20.7, -36.5], ['barrel', 66, 30], ['barrel', 67, 31], ['barrel', -66, -30], ['barrel', -67, -31], ['cone', 26, -8], ['cone', 26, 8], ['cone', -26, -8], ['cone', -26, 8], ['crate', 29, -8], ['crate', 29, 8], ['crate', -29, -8], ['crate', -29, 8], ['tyre', 62, -52], ['tyre', 62.8, -52.4], ['tyre', -62, 52], ['tyre', -62.8, 52.4], ['barrel', 4, 38], ['barrel', -4, -38]) },
   { id: 'neon', name: 'Neon Grid', line: 'Parking decks under the city. Two levels, blind pillars, leaps off the edge', level: 3, pace: 1, wind: 0, open: true, hx: 78, hz: 62, vmax: .5, solids: grid(),
     grid: ring(6, 70, 56, .5), orbs: P([0, 38], [40, 38], [-40, 38], [0, -34], [0, 2], [34, 8], [-34, 8], [12, -34], [-12, -34], [70, 4], [-70, 4]), cans: P([20, 38], [-20, 38], [20, -34], [-20, -34], [60, -10], [-60, -10], [14, 8], [-14, 8]), pads: P([0, 58, PI / 2], [0, -57, -PI / 2], [74, -20, PI], [-74, 40, 0]),
     drops: P([50, 44], [-50, 44], [0, 30], [0, -40], [30, 14], [-30, 14], [64, 32], [-64, 32], [60, -52], [-60, -52]), exits: P([70, 54], [-70, 54], [70, -54], [-70, -54]),
-    props: P(['cone', 30, -4], ['cone', 32, -4], ['cone', -30, -4], ['cone', -32, -4], ['cone', 14, 16], ['cone', -14, 16], ['barrel', 66, 30], ['barrel', 66.8, 30.6], ['barrel', -66, 30], ['barrel', -66.8, 30.6], ['tyre', 40, -54], ['tyre', 40.7, -54.6], ['tyre', -40, -54], ['tyre', -40.7, -54.6], ['barrel', 0, -56], ['barrel', 1, -56.4]) },
+    props: P(['cone', 30, -4], ['cone', 32, -4], ['cone', -30, -4], ['cone', -32, -4], ['cone', 14, 16], ['cone', -14, 16], ['crate', 35, -4], ['crate', -35, -4], ['crate', 17, 16], ['crate', -17, 16], ['barrel', 66, 30], ['barrel', 66.8, 30.6], ['barrel', -66, 30], ['barrel', -66.8, 30.6], ['tyre', 40, -54], ['tyre', 40.7, -54.6], ['tyre', -40, -54], ['tyre', -40.7, -54.6], ['barrel', 0, -56], ['barrel', 1, -56.4]) },
 ];
 const cache = new Map(), STEP = 6;
 export function makeField(def) {

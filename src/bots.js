@@ -18,7 +18,7 @@ export const mindOf = c => Object.keys(MINDS)[(c.id * 2 + (c.cfg.body || 0)) % 5
 function lane(r, c, k, far) {
   const T = r.track, a = c.ai, m = a.mind, v = speed(c), edge = T.half - 1;
   { // the second road: some drivers know it, nobody when it is shut
-    const R = T.route, d = R && T.wrap(R.from * T.DS - c.s), L = R && (R.to - R.from) * T.DS; if (R) { if (d > 60 || d < -L) a.way = undefined; else if (d < 40 && d > 0) a.way ??= r.stage.open && rnd() < [.12, .28, .42][r.rules.level ?? 1]; else if (d < 0 && T.lane(c.loc.i, c.loc.lat) && abs(c.loc.lat) > T.wall) a.way = true; if (a.way && d < 40 && d > -L + 30) { if (d < -30 && abs(c.loc.lat) < T.half + 1) a.way = false; /* missed it: stay on the road */ else return d > 4 ? R.side * T.half * .8 : R.lat + R.side * cl(3 + d / 12, 0, 2.5); } } }
+    a.gap = false; const R = T.route, d = R && T.wrap(R.from * T.DS - c.s), L = R && (R.to - R.from) * T.DS; if (R) { if (d > 60 || d < -L) a.way = undefined; else if (d < 75 && d > 0) a.way ??= r.stage.open && rnd() < [.12, .28, .42][r.rules.level ?? 1]; else if (d < 0 && T.lane(c.loc.i, c.loc.lat) && abs(c.loc.lat) > T.wall) a.way = true; if (a.way && d < 75 && d > -L + 30) { const nose = (R.a - R.from) * T.DS + d, { tx, tz } = c.loc, o = R.side * c.loc.lat, out = R.side * (c.vz * tx - c.vx * tz), on = max(6, c.vx * tx + c.vz * tz); a.gap = nose > 0; if (nose > 0 && nose < 24 && o + out / on * nose < T.wall + 1.5) a.way = false; /* too late for the gap: stay on the road, clear of the island */ else return d > 4 ? R.side * T.half * .8 : R.lat + R.side * cl(3 + d / 12, 0, 2.5); } } }
   let lat = cl(-k * 420 * m.line, -.66, .66) * T.half + a.wob * .6; if (abs(k) < .003 && abs(far) > .006) lat = cl(far * 260 * m.line, -.55, .55) * T.half + a.wob * .4; // a corner is coming: open it up from the outside
   if (!c.item) { const o = r.orbs.find(o => !o.off && T.wrap(o.s - c.s) > 8 && T.wrap(o.s - c.s) < 55 && abs(o.lat - c.loc.lat) < 4); if (o) lat = o.lat; }
   if (c.tank < .4) { const o = r.cans.find(o => !o.off && abs(o.lat) < T.half && T.wrap(o.s - c.s) > 10 && T.wrap(o.s - c.s) < 60); if (o) lat = o.lat; }
@@ -52,5 +52,5 @@ export function think(r, c, target) {
       if (c.item && (c.item !== 'shock' || near) && (c.item !== 'repair' || c.hp < 70) && (c.item !== 'shield' || near || c.hp < 50)) r.use(c); else if (!c.cool && (!['surge', 'leap', 'titan', 'grapple', 'well', 'blaze'].includes(c.st.ab) || a.k < .003) && (near || rnd() < .4)) r.ability(c);
     }
   }
-  const vm = a.vmax * (.98 + band * .6) * a.skill * [.95, 1, 1.015][lv] * T.def.pace * (a.shy > 0 ? .94 : 1); return { ...a.out, gas: v < vm && !(a.wait && v > 30 && rnd() < .25) ? 1 : 0, brake: v > vm + 4 ? 1 : 0, nitro: c.tank > .3 && a.k < .004 && gap > -20 && v < vm - 8, top: (a.skill + band) * T.def.pace };
+  const vm = min(a.vmax, a.way && a.gap ? 37 : 200) * (.98 + band * .6) * a.skill * [.95, 1, 1.015][lv] * T.def.pace * (a.shy > 0 ? .94 : 1); return { ...a.out, gas: v < vm && !(a.wait && v > 30 && rnd() < .25) ? 1 : 0, brake: v > vm + 4 ? 1 : 0, nitro: c.tank > .3 && a.k < .004 && gap > -20 && v < vm - 8, top: (a.skill + band) * T.def.pace };
 }
