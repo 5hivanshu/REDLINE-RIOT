@@ -25,12 +25,13 @@ const int = (v, n) => Number.isInteger(v) && v >= 0 && v < n ? v : 0;
 const num = (v, a, b) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : 1;
 const col = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#b3121d';
 const IMG = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
+/** The player's own picture: '' = a car, 'driver' = the driver's face, or a small photo. */ const photo = v => v === 'driver' || typeof v === 'string' && v.length < 16000 && IMG.test(v) ? v : '';
 const any = v => typeof v !== 'string' || !v ? '🗿' : v.length < 60000 && IMG.test(v) ? v : [...v].slice(0, 12).join('');
 export function sanitize(c) {
   c = c && typeof c === 'object' ? c : {};
   return {
     name: String(c.name ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) || 'Player',
     body: int(c.body, CARS.length), driver: int(c.driver, DRIVERS.length), wheels: int(c.wheels, WHEELS.length), top: int(c.top, TOPS.length), finish: int(c.finish, FINISHES.length), kit: int(c.kit, KITS.length), trail: int(c.trail, TRAILS.length),
-    paint: col(c.paint), accent: col(c.accent), glow: col(c.glow), rim: col(c.rim), l: num(c.l, .85, 1.25), w: num(c.w, .85, 1.25), h: num(c.h, .75, 1.5), any: any(c.any), hat: any(c.hat), ...Object.fromEntries(Object.entries(LOOKS).map(([k, n]) => [k, int(c[k], n)])),
+    paint: col(c.paint), accent: col(c.accent), glow: col(c.glow), rim: col(c.rim), l: num(c.l, .85, 1.25), w: num(c.w, .85, 1.25), h: num(c.h, .75, 1.5), any: any(c.any), hat: any(c.hat), photo: photo(c.photo), ...Object.fromEntries(Object.entries(LOOKS).map(([k, n]) => [k, int(c[k], n)])),
   };
 }

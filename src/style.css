@@ -193,3 +193,5 @@ html{color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:#5a616b #0000}
 .inroom #lobby{order:-1}.inroom #nav [data-t=career],.inroom #nav .me{display:none}.inroom #nav{grid-template-columns:1fr 1fr;align-self:start}.inroom #play{order:-3}
 @media(min-width:901px){.inroom #play{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-height:calc(100vh - 216px);max-height:calc(100dvh - 216px)}}@media(min-width:901px) and (max-height:860px){.inroom #play{max-height:calc(100vh - 164px);max-height:calc(100dvh - 164px)}}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* Faces are square, cars are wide. */
+.idc .cpic.person{width:auto;height:100%;aspect-ratio:1;max-height:104px;justify-self:center}#nav .me i.person{justify-self:center;width:42px}#slots i.person{aspect-ratio:1}

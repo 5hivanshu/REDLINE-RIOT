@@ -25,3 +25,4 @@ test('Putin keeps more grip on ice', () => {
   const a = stop(0), b = stop(id('Putin')); console.log('speed left after braking on ice', a.toFixed(1), '->', b.toFixed(1)); assert.ok(b < a - 1);
 });
 test('a driver from another player is checked', () => { for (const v of [99, -1, 1.5, '2', null, '__proto__']) assert.equal(sanitize({ driver: v }).driver, 0); assert.equal(sanitize({ driver: 3 }).driver, 3); });
+test('a photo is kept only when it is a small real picture', () => { const ok = 'data:image/webp;base64,' + 'A'.repeat(5000); assert.equal(sanitize({ photo: ok }).photo, ok); assert.equal(sanitize({ photo: 'driver' }).photo, 'driver'); for (const v of [undefined, 7, 'https://x.example/a.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,AA)url(x', 'data:image/png;base64,' + 'A'.repeat(20000)]) assert.equal(sanitize({ photo: v }).photo, ''); });
