@@ -12,8 +12,17 @@ Branch `feature/phase-4-career-cinematic-evolution`. Not merged, not deployed.
 6. **Race presentation**: opening with you and your rival, final lap, finish pictures, cups. **Phones**: displays make room for each other, simple controls.
 7. **Optional accounts and friends**: code, SQL with row rules, environment template. Off unless configured. Never run against a real project.
 
+8. **Played, inspected, measured, written down.** 183 tests pass. See `docs/PHASE_4_REPORT.md`.
+
 ## Now
-8. Playing, inspecting, measuring everything; then the reports and pushing the branch.
+Finished on this branch. Waiting for the decision to merge.
+
+## Remaining, needs somebody else
+- Real phones, friends in different networks, sounds by ear, balance with people.
+- Accounts: a Supabase project and running the SQL once (`docs/ONLINE_SETUP.md`).
+
+## Known problems
+See "Still open" in `docs/PHASE_4_BUG_AUDIT.md`; numbers in `docs/PHASE_4_PERFORMANCE.md`.
 
 ## Decisions
 - No new runtime dependency unless a part cannot be done without one.

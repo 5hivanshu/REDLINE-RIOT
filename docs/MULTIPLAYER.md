@@ -1,4 +1,6 @@
-# Multiplayer
+# Multiplayer (Phase 3)
+
+**Since Phase 4 the room survives its host, see [version 2](MULTIPLAYER_V2.md).** The parts below about the host leaving are out of date.
 
 Friends connect directly to each other (WebRTC, through PeerJS). There is no game server: the game runs in the host's browser.
 
