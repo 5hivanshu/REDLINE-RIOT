@@ -61,7 +61,7 @@ export function makeField(def) {
     inside(x, y, z, r = .35) { if (abs(x) > HX - r || abs(z) > HZ - r) return true; for (const b of S) { const X = x - b.x, Z = z - b.z; if (abs(X) > b.r + r || abs(Z) > b.r + r || y < b.y0 - r) continue; const [u, v] = local(b, x, z); if (abs(u) < b.w / 2 + r && abs(v) < b.l / 2 + r && y < top(b, v) + r) return true; } return false; },
     /** Height of the lowest ceiling over this point, above y. */
     roof(x, z, y) { let h = 1e9; for (const b of S) if (b.y0 > y) { const [u, v] = local(b, x, z); if (abs(u) < b.w / 2 + .5 && abs(v) < b.l / 2 + .5) h = min(h, b.y0); } return h; },
-    def, open: true, HX, HZ, half: wall, wall, L: 1e9, DS: 1, ramps: [], gap: null, zones: [], nodes, wrap: d => d, zone: () => undefined, hole: () => false, inTunnel: () => false, surface, blocked, walk, path, near, top, solids: S,
+    def, open: true, route: null, wallAt: () => wall, beyond: (s, l) => T.at(s, l), lane: () => false, HX, HZ, half: wall, wall, L: 1e9, DS: 1, ramps: [], gap: null, zones: [], nodes, wrap: d => d, zone: () => undefined, hole: () => false, inTunnel: () => false, surface, blocked, walk, path, near, top, solids: S,
     locate: (x, z, _, y) => frame(x, z, y), /** Garage and cameras ask for places by a line through the first start place: s metres on, lat to the right. */
     at(s = 0, lat = 0) { const g = T.grid(0), p = { ...g, x: g.x + g.tx * s - g.tz * lat, z: g.z + g.tz * s + g.tx * lat }; p.y = surface(p.x, p.z)[0]; return p; }, grid: i => { const [x, z] = def.grid[i % def.grid.length]; return pose(x, z, Math.atan2(-x, -z)); }, pose,
     /** The free spot to come back at: far from everybody in `away`, close to (x, z) when that is given. */

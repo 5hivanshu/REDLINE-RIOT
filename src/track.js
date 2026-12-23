@@ -24,10 +24,15 @@ export function makeTrack(def) {
     return { i: j, s: (j + f) * DS, cx: lerp(X[j], X[k], f), cy: lerp(Y[j], Y[k], f), cz: lerp(Z[j], Z[k], f), tx, tz, h: Math.atan2(tx, tz), slope: lerp(SL[j], SL[k], f), bank: lerp(BANK[j], BANK[k], f), k: lerp(K[j], K[k], f), lat: 0, y: 0 };
   };
   const finish = (o, lat) => { o.lat = lat; const r = rampY(o.s); o.y = o.cy + lat * o.bank + r; if (r > 0) o.slope += (rampY(o.s + .4) || r) / .4 - r / .4; return o; };
+  // The second road: the barrier swings out by EX metres, eases back at the end, and an island keeps the two apart in between. It shares the lap's own metres, so laps, places and recovery need nothing new.
+  const EX = 9.2, r0 = def.route, route = r0 && { ...r0, from: Math.round(r0.u[0] * N), to: Math.round(r0.u[1] * N) }, ext = new Float32Array(N); if (route) { const q = Math.round(46 / DS), e = t => t * t * (3 - 2 * t); route.a = route.from + q; route.b = route.to - q; route.lat = route.side * (def.wall + 5.1); for (let i = route.from; i <= route.to; i++) ext[i] = EX * e(Math.min(1, (i - route.from) / q, (route.to - i) / q)); }
   const T = {
+    route, /** Barrier distance on the side of lat at a sample. */ wallAt: (i, lat) => def.wall + (route && Math.sign(lat) === route.side ? ext[w(i)] : 0), /** On the second road, or on the way in or out of it? */ lane: (i, lat) => !!route && i > route.from && i < route.to && lat * route.side > (i > route.a && i < route.b ? def.wall : def.half + .6),
     def, half: def.half, wall: def.wall, L, DS, X, Y, Z, TX, TZ, SL, K, BANK, ramps, gap, wrap: d => d > L / 2 ? d - L : d < -L / 2 ? d + L : d,
     /** Road frame at distance s along the lap and lateral offset lat. */
     at(s, lat = 0) { s = ((s % L) + L) % L; const q = s / DS, j = Math.min(N - 1, Math.floor(q)), o = finish(sample(j, q - j), lat); o.x = o.cx - o.tz * lat; o.z = o.cz + o.tx * lat; return o; },
+    /** Like at(), for things that stand outside the barrier: beside the second road they move out with it. */
+    beyond(s, lat) { const i = Math.floor((((s % L) + L) % L) / DS); return T.at(s, Math.abs(lat) >= def.wall - .01 ? lat + Math.sign(lat) * (T.wallAt(i, lat) - def.wall) : lat); },
     /** Nearest road frame to a world point. hint = last sample index, or -1 to search the whole lap. */
     locate(x, z, hint = -1) {
       let b = 0, bd = 1e18; const n = hint < 0 ? N : 31, st = hint < 0 ? 0 : hint - 15;
@@ -41,7 +46,7 @@ export function makeTrack(def) {
     /** Triangle strip along the lap through [lateral, height] profile points, for physics colliders. */
     strip(prof, step = 1) {
       const v = [], f = [], c = N / step, n = prof.length;
-      for (let i = 0; i < c; i++) { const j = i * step; for (const [lat, dy] of prof) v.push(X[j] - TZ[j] * lat, Y[j] + lat * BANK[j] + dy - (dy < 50 && T.hole(j) ? 15 : 0), Z[j] + TX[j] * lat); }
+      for (let i = 0; i < c; i++) { const j = i * step; for (const [l, dy] of prof) { const lat = Math.abs(l) >= def.wall - .01 ? l + Math.sign(l) * (T.wallAt(j, l) - def.wall) : l; v.push(X[j] - TZ[j] * lat, Y[j] + lat * BANK[j] + dy - (dy < 50 && T.hole(j) ? 15 : 0), Z[j] + TX[j] * lat); } }
       for (let i = 0; i < c; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = (i + 1) % c * n + k; f.push(a, a + 1, b, a + 1, b + 1, b); }
       return [new Float32Array(v), new Uint32Array(f)];
     },
@@ -51,10 +56,11 @@ export function makeTrack(def) {
   T.zone = (s, lat) => T.zones.find(z => s > z.s && s < z.s + z.len && Math.abs(lat - z.lat) < z.w);
   T.pads = def.pads.map(([u, lat]) => ({ s: u * L, lat }));
   T.cans = def.orbs.map((u, i) => { const e = def.orbs[(i + 1) % def.orbs.length], s = (u + ((e - u + 1) % 1 || 1) / 2) % 1 * L, lat = (i % 2 ? .6 : -.6) * def.half, p = T.at(s, lat); return { s, lat, x: p.x, y: p.y, z: p.z }; }); // petrol, halfway between orb rows
+  if (route) { const s = (route.a + route.b) / 2 * DS, p = T.at(s, route.lat); T.cans.push({ s, lat: route.lat, x: p.x, y: p.y, z: p.z }); } // something to find on the second road
   T.orbs = def.orbs.flatMap(u => [-.68, -.23, .23, .68].map(q => { const p = T.at(u * L, q * def.half); return { s: u * L, lat: q * def.half, x: p.x, y: p.y, z: p.z }; }));
   // Things to knock over: cones on corner entries, barrels and tyres on the verges. Same spots for everyone.
   const KIND = { cone: { r: .19, h: .66, m: 5 }, barrel: { r: .3, h: .87, m: 24 }, tyre: { r: .32, h: .24, m: 9 } }; T.props = [];
-  const put = (k, s, lat, up = 0) => { const p = T.at(s, lat); T.props.push({ k, ...KIND[k], x: p.x, y: p.y + up, z: p.z }); };
+  const put = (k, s, lat, up = 0) => { const p = T.at(s, lat); if (T.lane(p.i, lat)) return; /* nothing in the mouth of the second road */ T.props.push({ k, ...KIND[k], x: p.x, y: p.y + up, z: p.z }); };
   for (let i = 0, last = -99; i < N; i++) if (Math.abs(K[i]) > .011 && Math.abs(K[w(i - 12)]) <= .011 && i - last > 45) { last = i; const o = Math.sign(K[i]), s = i * DS; for (let q = 0; q < 5; q++) put('cone', s - 34 + q * 5, o * (def.half + 1.1)); put('barrel', s + 6, -o * (def.half + 1.6)); put('barrel', s + 7.2, -o * (def.half + 1.4)); for (let h = 0; h < 3; h++) put('tyre', s + 14, -o * (def.half + 1.5), h * .25); }
   T.props = T.props.slice(0, 90); cache.set(def.id, T); return T;
 }

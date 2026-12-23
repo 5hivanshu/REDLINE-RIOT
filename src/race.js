@@ -1,6 +1,7 @@
 // Race simulation: rigid-body cars on Rapier with tyre and suspension forces, crashes and damage, bots, skills, laps.
 // No rendering, so it runs headless in tests. Every player simulates only their own car (the host also runs bots).
 import { makeSky } from './weather.js';
+import { createStage } from './trackEvents.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { angDiff, N } from './track.js';
 import { CARS, DRIVERS, SKILLS, PICKUPS, COOLDOWN } from './roster.js';
@@ -33,7 +34,7 @@ export function newCar(id, cfg, slot, local, bot) {
   for (const k of TIMERS) c[k] = 0; return c;
 }
 
-const ZONE = { sand: [.68, 3.4], water: [.62, 2.2], ice: [.4, 0] }; // grip multiplier, extra drag
+const ZONE = { sand: [.68, 3.4], water: [.62, 2.2], ice: [.4, 0], snow: [.6, 2.6], mud: [.56, 3] }; // grip multiplier, extra drag
 export class Race {
   /** emit(type, car, data) drives effects; send(event) shares an event with other players. */
   constructor(track, cars, { emit = () => {}, send = () => {}, laps = LAPS, props = [], mode = null, rules = {}, sky = {}, turn = 0 } = {}) {
@@ -51,6 +52,7 @@ export class Race {
       c.loc = p; this.put(c, p, p.h, 0); c.prog = track.open ? 0 : p.s - track.L; c.vis = { x: c.x, y: c.y, z: c.z, q: c.q };
     }
     this.riot = createRiot(this); this.props = props.map(p => { const b = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y + p.h / 2 + .02, p.z).setSleeping(true)); w.createCollider(RAPIER.ColliderDesc.cylinder(p.h / 2, p.r).setMass(p.m).setFriction(.7).setRestitution(.3).setCollisionGroups(mask(PROP, GROUND | CAR | PROP)), b); return { ...p, body: b }; }); this.mode = mode ? new Mode(this, mode) : null;
+    this.stage = createStage(this, (x, y, z, hx, hy, hz, ry) => slab(x, y, z, hx, hy, hz, ry), turn, !!this.rules.events);
   }
   free() { this.world?.free(); this.world = null; }
   mass(c) { const k = c.titan > 0 ? 3 : c.riot > 0 ? c.arch.mass : 1; c.m = c.m0 * k * c.mod.mass; c.body.setAdditionalMassProperties(c.m, { x: 0, y: .36, z: 0 }, { x: c.m * 1.55, y: c.m * 1.75, z: c.m * .42 }, { x: 0, y: 0, z: 0, w: 1 }, true); }
@@ -148,7 +150,7 @@ export class Race {
     for (const c of this.cars) { const a = c.prev || c, v = c.vis, n = {}; for (const k of 'xyz') v[k] = a[k] + (c[k] - a[k]) * f; const s = a.q.x * c.q.x + a.q.y * c.q.y + a.q.z * c.q.z + a.q.w * c.q.w < 0 ? -1 : 1; let l = 0; for (const k of 'xyzw') { n[k] = a.q[k] + (c.q[k] * s - a.q[k]) * f; l += n[k] ** 2; } l = sqrt(l); for (const k of 'xyzw') n[k] /= l; v.q = n; }
   }
   sub(inputs) {
-    const { cars, emit, track: T, world } = this, dt = H; if (this.live) this.t += dt; const windy = (T.def.wind || this.sky.at(this.t).wind > .5) && this.live && this.gust() > .3; if (windy && !this.windy) for (const c of cars) if (c.local && !c.bot) emit('gust', c); this.windy = windy;
+    const { cars, emit, track: T, world } = this, dt = H; if (this.live) { this.t += dt; this.stage.tick(); } const windy = (T.def.wind || this.sky.at(this.t).wind > .5) && this.live && this.gust() > .3; if (windy && !this.windy) for (const c of cars) if (c.local && !c.bot) emit('gust', c); this.windy = windy;
     const lead = max(...cars.filter(c => !c.bot).map(c => c.prog), -1e9);
     for (const c of cars) {
       if (c.hitCd <= 0) c.hitMax = 0; const ti = c.titan; for (const k of TIMERS) if (c[k] > 0) c[k] = max(0, c[k] - dt); if (ti > 0 && !c.titan) this.mass(c); if (c.gone) { this.park(c); continue; }
@@ -172,9 +174,9 @@ export class Race {
     const up = rot(q, 0, 1, 0), fw = rot(q, 0, 0, 1), com = [c.x + up[0] * .36, c.y + up[1] * .36, c.z + up[2] * .36], fl = hypot(fw[0], fw[2]) || 1, fx = fw[0] / fl, fz = fw[2] / fl;
     const push = (f, p) => { const r = [p[0] - com[0], p[1] - com[1], p[2] - com[2]]; F[0] += f[0]; F[1] += f[1]; F[2] += f[2]; M[0] += r[1] * f[2] - r[2] * f[1]; M[1] += r[2] * f[0] - r[0] * f[2]; M[2] += r[0] * f[1] - r[1] * f[0]; };
     const vf = c.vx * fx + c.vz * fz, vl = c.vx * fz - c.vz * fx, beta = v > 4 ? atan2(vl, abs(vf)) : 0; // vl and beta: + = sliding to the left
-    const verge = abs(c.loc.lat) > T.half + .6, frost = T.def.id === 'frost'; c.off = verge && c.air < .05;
-    const sky = this.sky.at(this.t), roof = T.inTunnel(c.loc.i); const zn = c.air < .05 && !c.titan ? T.zone(c.s, c.loc.lat) : null, [zm, zd] = zn ? ZONE[zn.k] : [1, 0]; if (zn?.k !== c.zone) { c.zone = zn?.k; if (zn) this.emit('zone', c, zn.k); }
-    const cold = k => k + (1 - k) * c.pk.cold; let mu = c.mu * cold(zn?.k === 'water' && v < 22 ? .9 : zm) * (verge ? frost ? cold(.5) : .62 : frost ? cold(.93) : 1) * (roof ? 1 : cold(sky.grip)) * (c.rail ? 1.55 : 1) * (c.slick ? .28 : 1) * (c.slam > .05 ? .45 : 1) * (c.riot > 0 ? c.arch.grip : 1) * c.mod.grip, N0 = m * G / 4 + m * .0022 * v * v / 4;
+    const lane = T.lane(c.loc.i, c.loc.lat), verge = !lane && abs(c.loc.lat) > T.half + .6, frost = T.def.id === 'frost'; c.off = (verge || lane) && c.air < .05;
+    const sky = this.sky.at(this.t), roof = T.inTunnel(c.loc.i); const zn = c.air < .05 && !c.titan ? T.zone(c.s, c.loc.lat) || this.stage.zone(c.s, c.loc.lat) : null, [zm, zd] = zn ? ZONE[zn.k] : [1, 0]; if (zn?.k !== c.zone) { c.zone = zn?.k; if (zn) this.emit('zone', c, zn.k); }
+    const cold = k => k + (1 - k) * c.pk.cold; let mu = c.mu * cold(zn?.k === 'water' && v < 22 ? .9 : zm) * (lane ? .88 : verge ? frost ? cold(.5) : .62 : frost ? cold(.93) : 1) * (roof ? 1 : cold(sky.grip)) * (c.rail ? 1.55 : 1) * (c.slick ? .28 : 1) * (c.slam > .05 ? .45 : 1) * (c.riot > 0 ? c.arch.grip : 1) * c.mod.grip, N0 = m * G / 4 + m * .0022 * v * v / 4;
     c.drifting = inp.drift && v > 11 && c.air < .1 && !c.out && (abs(c.steer) > .2 || c.drifting && abs(beta) > .08);
     // Hands and feet take time: the wheel turns slower at speed and springs back quicker, pedals travel.
     const back = inp.steer * c.steer <= 0 || abs(inp.steer) < abs(c.steer), rate = (back ? 9 : 4.2 + 3.4 * exp(-v / 22)) * dt * (c.riot > 0 ? c.arch.steer : 1); c.steer += cl(inp.steer - c.steer, -rate, rate);
@@ -215,7 +217,7 @@ export class Race {
       F[1] -= m * .0022 * v * v * on; M[0] -= m * w.x * 1.2; M[2] -= m * w.z * 1.2;
       if (c.drifting && v > 14) { c.tank = min(1, c.tank + dt * .017 * c.pk.drift * min(10, abs(vl))); if (inp.gas) { const p = min(6, abs(sin(beta)) * 8.5) * c.pk.drift, q = -c.steer * 7; F[0] += (c.vx * p + c.vz * q) / v * m; F[2] += (c.vz * p - c.vx * q) / v * m; } }
       // Against a wall the car is eased off it and its nose turned along the road, instead of grinding there with the gas down.
-      const { tx, tz, lat } = c.loc, out = sign(lat), gap = T.wall - 1.15 - abs(lat), nose = angDiff(atan2(tx, tz), c.h); if (!c.out && gap < .7 && v > 5) { const into = (c.vz * tx - c.vx * tz) * out, f = (into > -2.5 ? 15 : 0) * m * out; F[0] += tz * f; F[2] -= tx * f; if (nose * out > -.06 && abs(nose) < 1.3) M[1] += m * 1.75 * (nose * 16 + out * 1.6 - w.y * 3); }
+      const { tx, tz, lat } = c.loc, out = sign(lat), gap = this.stage.wall(c.loc.i, lat) - 1.15 - abs(lat), nose = angDiff(atan2(tx, tz), c.h); if (!c.out && gap < .7 && v > 5) { const into = (c.vz * tx - c.vx * tz) * out, f = (into > -2.5 ? 15 : 0) * m * out; F[0] += tz * f; F[2] -= tx * f; if (nose * out > -.06 && abs(nose) < 1.3) M[1] += m * 1.75 * (nose * 16 + out * 1.6 - w.y * 3); }
     } else if (!c.out) { // In the air: settle level instead of tumbling, with a little steering.
       F[1] += (1 - c.mod.grav) * G * m;
       M[0] += m * (up[2] * -9 - w.x * 3.2) * 1.4; M[2] += m * (up[0] * 9 - w.z * 3.2) * .5; M[1] += m * (-c.steer * .7 - w.y) * 1.2; c.tank = min(1, c.tank + dt * .16);
@@ -248,7 +250,7 @@ export class Race {
     if (was > .5 && !c.air) { this.emit('land', c, { t: was }); if (was > .7 && abs(angDiff(atan2(c.vx, c.vz), c.h)) < .7) this.riot.gain(c, RIOT.air, 'air'); } c.air0 = c.air;
     if (!this.live || c.out) return;
     const up = 1 - 2 * (c.q.x ** 2 + c.q.z ** 2); c.flip = up < .35 && c.air < 9 ? c.flip + H : 0; if (c.bot || c.finish) c.stuck = speed(c) < 3 ? c.stuck + H : 0; if (c.bot && this.live && !c.finish) { if (!c.camp || hypot(c.x - c.camp.x, c.z - c.camp.z) > 6) c.camp = { x: c.x, z: c.z, t: this.t }; else if (this.t - c.camp.t > 9) { c.stuck = 3; c.camp = null; } } // rocking to and fro on one spot is stuck too
-    const why = c.flip > 1.3 ? 'flipped' : c.stuck > 2.4 ? 'stuck' : abs(c.loc.lat) > T.wall + .4 ? 'outside' : c.y < c.loc.y - 4 || T.gap && c.s > T.gap.s && c.s < T.gap.end && c.y < c.loc.cy - 1.3 ? 'below' : c.y > c.loc.y + 40 ? 'above' : ''; if (why) this.reset(c, why);
+    const why = c.flip > 1.3 ? 'flipped' : c.stuck > 2.4 ? 'stuck' : abs(c.loc.lat) > T.wallAt(c.loc.i, c.loc.lat) + .4 ? 'outside' : c.y < c.loc.y - 4 || T.gap && c.s > T.gap.s && c.s < T.gap.end && c.y < c.loc.cy - 1.3 ? 'below' : c.y > c.loc.y + 40 ? 'above' : ''; if (why) this.reset(c, why);
     if (!c.finish && c.prog >= this.laps * T.L) { c.finish = this.t; this.emit('finish', c); this.send({ k: 'fin', id: c.id, t: this.t }); }
     let dft = false; const v = speed(c); if (v > 25 && !T.open) for (const o of this.cars) if (o !== c && !o.out) { const g = o.prog - c.prog; if (g > 4 && g < 26 * c.mod.draft && abs(o.loc.lat - c.loc.lat) < 2.2 * c.mod.draft) dft = true; } c.draft = cl(c.draft + (dft ? H : -H * 2), 0, 1); if (dft) c.tank = min(1, c.tank + H * .07 * c.mod.draft ** 2);
   }
