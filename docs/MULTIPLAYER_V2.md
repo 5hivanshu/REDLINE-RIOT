@@ -25,7 +25,7 @@ Players connect directly to each other (WebRTC through PeerJS); one player's bro
 ## Limits
 
 - The host decides and could cheat.
-- Strict company or mobile networks can block direct connections. There is no relay server, because that costs money.
+- Strict company or mobile networks can block direct connections. PeerJS's free relays no longer exist; set up your own with `VITE_RELAY_URL` (see `.env.example`).
 - PeerJS's free public service introduces the players. If it is down, no new rooms and no return after a failure.
 - Hidden tabs are slowed down by browsers. To try it alone, use two windows side by side.
 

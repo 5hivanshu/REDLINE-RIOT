@@ -4,17 +4,18 @@
 import { retry } from './load.js';
 import { sanitize } from './cfg.js';
 import { MAX } from './race.js';
+import { STUN } from './ice.js';
 import { cleanPlay, suits } from './modes/setup.js';
 
 const PRE = 'redline-riot-v5-', VERSION = 5, ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WHY = { 'peer-unavailable': 'No room with that code. Check it with your friend.', network: 'Can\'t reach the matchmaking server. Check your internet.', 'server-error': 'Matchmaking server is having a moment. Try again.', 'browser-incompatible': 'This browser can\'t do online play. Try Chrome or Edge.' };
-const NO = { version: 'Your game versions differ. Both reload the page, then try again.', full: 'That room is full (6 cars max).', racing: 'They\'re mid-race. Try again when it ends.' };
+const NO = { version: 'Your game versions differ. Both reload the page, then try again.', full: 'That room is full (6 cars max).', duo: 'That 1v1 already has two players.', racing: 'They\'re mid-race. Try again when it ends.' };
 const QUIET = 20000, SOON = 15000; // ms of silence before someone counts as gone (a phone building an arena can be silent for a while), and the longest wait for a room
 /** Fingerprint of a player's secret. Everyone knows the fingerprint, only the player knows the secret, so nobody can take another's place. shortcut: not a cryptographic hash, enough for a room among friends. */
 export function mark(s) { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { const c = ch.charCodeAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
 /** on = callbacks; getPeer loads PeerJS, only once somebody plays online. */
-export function createNet(on, getPeer = () => retry('online play', () => import('peerjs')).then(m => m.default)) {
-  let Peer = null, turn = 0, beat = 0, began = 0, lag = null, play = cleanPlay(), match = 0, peer, door, hub, conns = new Map(), players = [], me = 0, up = false, arena = suits('classic'), waiting = null, sent = 0;
+export function createNet(on, getPeer = () => retry('online play', () => import('peerjs')).then(m => m.default), getIce = async () => STUN) {
+  let Peer = null, ice = STUN, turn = 0, beat = 0, began = 0, lag = null, play = cleanPlay(), match = 0, peer, door, hub, conns = new Map(), players = [], me = 0, up = false, arena = suits('classic'), waiting = null, sent = 0;
   let key = '', gen = 0, hostId = 0, phase = 'lobby', loaded = false, last = null, busy = false, away = new Map(); // gen = how often the room has changed hands; phase = lobby, load or race; last = how the match was set up; away = timers of the places kept
   const now = () => performance.now(), wait = ms => new Promise(r => setTimeout(r, ms)), secret = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), v => v.toString(36)).join('-'), addr = id => PRE + n.code + '-h' + id, humans = () => players.filter(p => !p.bot && p.id !== me);
   const n = {
@@ -28,7 +29,7 @@ export function createNet(on, getPeer = () => retry('online play', () => import(
     },
     async join(code, cfg) {
       n.leave(); n.role = 'guest'; n.code = code; n.cfg = cfg; key = secret(); gen = 0; hostId = 0; const mine = ++turn; on.lobby([]); if (!await lib(mine)) return; const r = await link(PRE + code, SOON); if (mine !== turn || r.k === 'ok') return;
-      fail(r.k === 'none' ? { type: 'peer-unavailable' } : r.k === 'no' ? { msg: NO[r.why] || NO.racing } : r.type ? r : { msg: 'Couldn\'t connect. One of you may be on a network that blocks direct play; try another Wi-Fi or a phone hotspot.' });
+      fail(r.k === 'none' ? { type: 'peer-unavailable' } : r.k === 'no' ? { msg: NO[r.why] || NO.racing } : r.type ? r : { msg: 'Couldn\'t connect. Your networks block direct play. Both join the same Wi-Fi or the same phone hotspot, then try again.' });
     },
     /** What this tab needs to find its place again after a reload. */
     get ticket() { return n.role && n.code && players.length ? { code: n.code, key, id: me, host: hostId, gen, who: players.filter(p => !p.bot).map(p => ({ id: p.id, h: p.h })) } : null; },
@@ -57,15 +58,15 @@ export function createNet(on, getPeer = () => retry('online play', () => import(
   };
   Object.assign(n, { quiet: QUIET, every: 2000 });
   /** Loads PeerJS once. */
-  async function lib(mine) { try { Peer ??= await getPeer(); } catch { if (mine === turn) fail({ type: 'network' }); return false; } await null; /* once loaded there is no pause above, and the answer must not be older than the caller's next step */ return mine === turn; }
+  async function lib(mine) { try { [Peer, ice] = await Promise.all([Peer ?? getPeer(), getIce()]); /* asked every time: passwords for relays run out */ } catch { if (mine === turn) fail({ type: 'network' }); return false; } await null; /* once loaded there is no pause above, and the answer must not be older than the caller's next step */ return mine === turn; }
   /** Who takes over if the host goes: the longest in the room, the same answer on every machine. */
   const line = () => players.filter(p => !p.bot && !p.away && p.id !== hostId).sort((a, b) => a.id - b.id);
   const free = c => !((c.dataChannel?.bufferedAmount || 0) > 32768);
-  function listen(id, opened, err) { const p = new Peer(id); p.on('open', () => (p === peer || p === door) && opened?.()); p.on('connection', accept); p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => !p.destroyed && p.disconnected && p.reconnect(), 1500); }); p.on('error', e => err?.(e)); return p; }
+  function listen(id, opened, err) { const p = new Peer(id, { config: { iceServers: ice } }); p.on('open', () => (p === peer || p === door) && opened?.()); p.on('connection', accept); p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => !p.destroyed && p.disconnected && p.reconnect(), 1500); }); p.on('error', e => err?.(e)); return p; }
   /** One try to reach a host. fits(answer) may turn it down. Gives { k: ok | none | no | silent }, net = the matchmaking server answered. */
   function link(to, ms, fits = m => (m.gen | 0) >= gen) {
     return new Promise(res => {
-      const mine = turn, p = new Peer(); let c = null, done = false, net = false; const end = r => { if (done) return; done = true; clearTimeout(t); if (r.k !== 'ok') p.destroy(); res(r); }, t = setTimeout(() => end({ k: 'silent', net }), ms);
+      const mine = turn, p = new Peer(undefined, { config: { iceServers: ice } }); let c = null, done = false, net = false; const end = r => { if (done) return; done = true; clearTimeout(t); if (r.k !== 'ok') p.destroy(); res(r); }, t = setTimeout(() => end({ k: 'silent', net }), ms);
       p.on('error', e => end(e.type === 'peer-unavailable' ? { k: 'none', net: true } : { k: 'silent', net: false, type: e.type }));
       p.on('open', () => { if (done || c) return; net = true; c = p.connect(to, { reliable: true }); c.on('open', () => c.send({ t: 'hi', v: VERSION, cfg: n.cfg || players.find(p => p.id === me)?.cfg, key, have: phase === 'lobby' ? 0 : match }));
         c.on('data', m => { if (done) { if (hub === c && peer === p) hear(m); return; } if (!m || typeof m !== 'object') return; if (mine !== turn) return end({ k: 'silent', net }); if (m.t === 'no') return end({ k: 'no', why: m.why }); if (m.t !== 'you') return; if (!fits(m)) return end({ k: 'none', net }); attach(p, c, m); end({ k: 'ok' }); });
@@ -138,7 +139,7 @@ export function createNet(on, getPeer = () => retry('online play', () => import(
         if (old && m.v === VERSION) { // someone we know: same place, same car
           id = old.id; const before = conns.get(id), gap = old.away, have = m.have === match && phase !== 'lobby'; conns.set(id, c); if (before && before !== c) before.close(); clearTimeout(away.get(id)); away.delete(id); old.away = false; if (have) { c.rdy = c.racing = phase === 'race'; c.send({ ...hello, id, snap: gap && phase === 'race' ? on.snap?.(id) : undefined }); on.returned?.(id); } else { c.send({ ...hello, id }); if (hello.phase !== 'lobby') c.send({ t: 'go', ...last }); } lobby(); return;
         }
-        const why = m.v !== VERSION ? 'version' : phase !== 'lobby' ? 'racing' : players.length >= MAX ? 'full' : ''; if (why) { c.send({ t: 'no', why }); setTimeout(() => c.close(), 800); return; }
+        const why = m.v !== VERSION ? 'version' : phase !== 'lobby' ? 'racing' : play.duo && players.length > 1 ? 'duo' : players.length >= MAX ? 'full' : ''; if (why) { c.send({ t: 'no', why }); setTimeout(() => c.close(), 800); return; }
         id = [0, 1, 2, 3, 4, 5].find(i => !players.some(p => p.id === i)); conns.set(id, c); players.push({ id, cfg: sanitize(m.cfg), h }); c.send({ ...hello, id }); lobby(); on.joined?.(players.at(-1));
       } else if (id < 0 || !own()) return;
       else if (m.t === 'rdy') { c.rdy = true; if (!waiting && phase === 'race') { c.racing = true; c.send({ t: 'start', late: (now() - began) / 1000, snap: on.snap?.(id, true) }); on.returned?.(id); } /* slower than everyone waits for: drop in where the race is now */ else check(id); }

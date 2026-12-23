@@ -6,7 +6,7 @@ Friends connect directly to each other (WebRTC, through PeerJS). There is no gam
 
 ## For players
 
-1. "Host a race for friends" opens a room with a code and an invite link. Only people with either can join.
+1. "1v1 room" (two people, no bots) or "Room for 6" opens a room with a code and an invite link. Only people with either can join.
 2. The lobby shows everybody's name, car, connection and whether they are ready.
 3. The host picks mode, arena, rules and bots. Guests can vote for a mode or a rematch.
 4. After a match everybody stays in the same room.
@@ -32,7 +32,7 @@ Friends connect directly to each other (WebRTC, through PeerJS). There is no gam
 
 - **No host migration.** The match state lives only in the host's browser, and guests are connected to the host, not to each other. Moving it would need a new connection between all guests in the middle of a match.
 - A host can cheat, because the host decides.
-- Some strict company or mobile networks block direct connections. There is no paid relay server.
+- Some strict company or mobile networks block direct connections. For those, set up a relay: `VITE_RELAY_URL` in `.env.example`.
 - The game asks PeerJS's free public service to introduce players. If that is down, rooms cannot open.
 
 ## Tested

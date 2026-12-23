@@ -52,7 +52,7 @@ Transformation lab, only with `npm run dev`: http://localhost:5173/tools/lab.htm
 
 ## Playing together
 
-One player presses "Host a race for friends" and shares the room code or link. The game itself runs on the host's computer; when the host leaves, the next player takes over.
+One player presses "1v1 room" or "Room for 6" and shares the room code or link. The game itself runs on the host's computer; when the host leaves, the next player takes over.
 To try it alone, open the game in two browser windows and join the room from the second. More: [docs/MULTIPLAYER_V2.md](docs/MULTIPLAYER_V2.md).
 
 Accounts and a friends list are optional and off until you set them up: [docs/ONLINE_SETUP.md](docs/ONLINE_SETUP.md).

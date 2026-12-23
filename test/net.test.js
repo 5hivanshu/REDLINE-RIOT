@@ -24,3 +24,7 @@ test('rules, readiness and votes reach everyone; messages of an earlier match re
   h.n.back(); h.n.go(h.n.players); await until(() => g.n.match === 2, 'second match'); const s = g.of('s').length, e = g.of('ev').length; link.send({ t: 'S', m: 1, a: [[0]] }); link.send({ t: 'ev', m: 1, n: 9999, e: { k: 'riot', id: 0 } }); await wait(25); assert.equal(g.of('s').length, s); assert.equal(g.of('ev').length, e, 'late news of match 1 stays out of match 2');
   const n = h.of('ev').length; g.n.event({ k: 'md', d: 'over' }); await wait(25); assert.equal(h.of('ev').length, n, 'only the host decides a mode'); h.n.leave();
 });
+test('1v1: two people, no bots, a third is turned away, and it stays 1v1 when the host changes', async () => {
+  const w = wire(), [h, g] = await room(w, 0).then(async ([h]) => { h.n.setPlay({ mode: 'classic', bots: 5, duo: true }, 'coast'); const g = player(w, 'G'); g.n.join(h.n.code, g.cfg); await until(() => h.n.players.length === 2 && g.n.play.duo, 'friend in'); return [h, g]; }); assert.equal(g.n.play.bots, 0);
+  const x = player(w, 'X'); x.n.join(h.n.code, x.cfg); await until(() => x.has('fail'), 'turned away'); assert.match(x.of('fail')[0][1], /1v1/); assert.equal(h.n.players.length, 2); h.n.leave(); await until(() => g.n.role === 'host', 'friend runs the room'); assert.ok(g.n.play.duo); g.n.leave();
+});

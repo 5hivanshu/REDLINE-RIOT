@@ -10,10 +10,10 @@ const one = (v, l, d) => l.includes(v) ? v : d;
 export const TEAMS = ['infection', 'juggernaut', 'copsAndRunners'];
 export function cleanPlay(p) {
   p = p && typeof p === 'object' ? p : {}; const mode = MODES.some(m => m.id === p.mode) ? p.mode : 'classic', d = modeOf(mode);
-  return { mode, time: one(p.time, [.7, 1, 1.4], 1), pick: one(p.pick, [.6, 1, 1.8], 1), rounds: one(p.rounds, [3, 5], 3), bots: Math.max(0, Math.min(5, Number.isInteger(p.bots) ? p.bots : 5)), level: one(p.level, [0, 1, 2], 1), riot: p.riot !== false, ff: p.ff === true, random: p.random === true };
+  return { mode, time: one(p.time, [.7, 1, 1.4], 1), pick: one(p.pick, [.6, 1, 1.8], 1), rounds: one(p.rounds, [3, 5], 3), duo: p.duo === true, bots: p.duo === true ? 0 : Math.max(0, Math.min(5, Number.isInteger(p.bots) ? p.bots : 5)), level: one(p.level, [0, 1, 2], 1), riot: p.riot !== false, ff: p.ff === true, random: p.random === true };
 }
 /** Cars on the grid: people first, bots as asked for, never fewer than the mode needs nor more than six. */
 export const carsFor = (p, people) => Math.min(6, Math.max(people + p.bots, people));
-export const problem = (p, people) => { const d = modeOf(p.mode), n = carsFor(p, people); return n < d.min ? `${d.name} needs ${d.min} cars. Add ${d.min - n} more ${d.min - n === 1 ? 'bot' : 'bots'}.` : ''; };
+export const problem = (p, people) => { const d = modeOf(p.mode), n = carsFor(p, people); if (p.duo) return d.min > 2 ? `${d.name} needs ${d.min} cars. Pick another mode for 1v1.` : people < 2 ? 'Waiting for your friend. Send them the code.' : ''; return n < d.min ? `${d.name} needs ${d.min} cars. Add ${d.min - n} more ${d.min - n === 1 ? 'bot' : 'bots'}.` : ''; };
 /** What goes into the race besides the cars. m = { play, match, turn, series } */
 export const raceOptions = (m, host) => { const p = cleanPlay(m.play), d = modeOf(p.mode); return { laps: m.laps || d.laps || 3, rules: { riot: p.riot, ff: p.ff, pick: p.pick, level: p.level }, mode: d.id === 'classic' ? null : { id: d.id, host, match: m.match | 0, opt: { time: d.opts.includes('time') ? p.time : 1, turn: m.turn | 0, series: m.series } } }; };
