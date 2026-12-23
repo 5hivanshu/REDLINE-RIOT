@@ -1,5 +1,6 @@
 // Race simulation: rigid-body cars on Rapier with tyre and suspension forces, crashes and damage, bots, skills, laps.
 // No rendering, so it runs headless in tests. Every player simulates only their own car (the host also runs bots).
+import { makeSky } from './weather.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { angDiff, N } from './track.js';
 import { CARS, DRIVERS, SKILLS, PICKUPS, COOLDOWN } from './roster.js';
@@ -35,8 +36,8 @@ export function newCar(id, cfg, slot, local, bot) {
 const ZONE = { sand: [.68, 3.4], water: [.62, 2.2], ice: [.4, 0] }; // grip multiplier, extra drag
 export class Race {
   /** emit(type, car, data) drives effects; send(event) shares an event with other players. */
-  constructor(track, cars, { emit = () => {}, send = () => {}, laps = LAPS, props = [], mode = null, rules = {} } = {}) {
-    Object.assign(this, { track, cars, emit, send, laps, rules: { riot: true, ff: false, pick: 1, skill: 1, ...rules }, drops: [], t: 0, live: false, H, G, acc: 0, resets: [], next: 0, missiles: [], hazards: [], orbs: track.orbs.map(o => ({ ...o, off: 0 })), cans: track.cans.map(o => ({ ...o, off: 0 })) });
+  constructor(track, cars, { emit = () => {}, send = () => {}, laps = LAPS, props = [], mode = null, rules = {}, sky = {}, turn = 0 } = {}) {
+    Object.assign(this, { track, cars, emit, send, laps, rules: { riot: true, ff: false, pick: 1, skill: 1, ...rules }, drops: [], t: 0, live: false, H, G, acc: 0, resets: [], next: 0, missiles: [], hazards: [], orbs: track.orbs.map(o => ({ ...o, off: 0 })), cans: track.cans.map(o => ({ ...o, off: 0 })), sky: makeSky(track.def.id, sky, turn) });
     const w = this.world = new RAPIER.World({ x: 0, y: -G, z: 0 }), W = track.wall, F = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES; w.timestep = H;
     const mesh = (prof, fr) => w.createCollider(RAPIER.ColliderDesc.trimesh(...track.strip(prof, 2), F).setFriction(fr).setRestitution(.12).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setCollisionGroups(mask(GROUND, CAR | PROP)));
     const slab = (x, y, z, hx, hy, hz, ry = 0, fr = .12) => w.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation(yaw(ry)).setFriction(fr).setRestitution(.12).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setCollisionGroups(mask(GROUND, CAR | PROP)));
@@ -147,7 +148,7 @@ export class Race {
     for (const c of this.cars) { const a = c.prev || c, v = c.vis, n = {}; for (const k of 'xyz') v[k] = a[k] + (c[k] - a[k]) * f; const s = a.q.x * c.q.x + a.q.y * c.q.y + a.q.z * c.q.z + a.q.w * c.q.w < 0 ? -1 : 1; let l = 0; for (const k of 'xyzw') { n[k] = a.q[k] + (c.q[k] * s - a.q[k]) * f; l += n[k] ** 2; } l = sqrt(l); for (const k of 'xyzw') n[k] /= l; v.q = n; }
   }
   sub(inputs) {
-    const { cars, emit, track: T, world } = this, dt = H; if (this.live) this.t += dt; const windy = T.def.wind && this.live && this.gust() > .3; if (windy && !this.windy) for (const c of cars) if (c.local && !c.bot) emit('gust', c); this.windy = windy;
+    const { cars, emit, track: T, world } = this, dt = H; if (this.live) this.t += dt; const windy = (T.def.wind || this.sky.at(this.t).wind > .5) && this.live && this.gust() > .3; if (windy && !this.windy) for (const c of cars) if (c.local && !c.bot) emit('gust', c); this.windy = windy;
     const lead = max(...cars.filter(c => !c.bot).map(c => c.prog), -1e9);
     for (const c of cars) {
       if (c.hitCd <= 0) c.hitMax = 0; const ti = c.titan; for (const k of TIMERS) if (c[k] > 0) c[k] = max(0, c[k] - dt); if (ti > 0 && !c.titan) this.mass(c); if (c.gone) { this.park(c); continue; }
@@ -172,8 +173,8 @@ export class Race {
     const push = (f, p) => { const r = [p[0] - com[0], p[1] - com[1], p[2] - com[2]]; F[0] += f[0]; F[1] += f[1]; F[2] += f[2]; M[0] += r[1] * f[2] - r[2] * f[1]; M[1] += r[2] * f[0] - r[0] * f[2]; M[2] += r[0] * f[1] - r[1] * f[0]; };
     const vf = c.vx * fx + c.vz * fz, vl = c.vx * fz - c.vz * fx, beta = v > 4 ? atan2(vl, abs(vf)) : 0; // vl and beta: + = sliding to the left
     const verge = abs(c.loc.lat) > T.half + .6, frost = T.def.id === 'frost'; c.off = verge && c.air < .05;
-    const zn = c.air < .05 && !c.titan ? T.zone(c.s, c.loc.lat) : null, [zm, zd] = zn ? ZONE[zn.k] : [1, 0]; if (zn?.k !== c.zone) { c.zone = zn?.k; if (zn) this.emit('zone', c, zn.k); }
-    const cold = k => k + (1 - k) * c.pk.cold; let mu = c.mu * cold(zn?.k === 'water' && v < 22 ? .9 : zm) * (verge ? frost ? cold(.5) : .62 : frost ? cold(.93) : 1) * (c.rail ? 1.55 : 1) * (c.slick ? .28 : 1) * (c.slam > .05 ? .45 : 1) * (c.riot > 0 ? c.arch.grip : 1) * c.mod.grip, N0 = m * G / 4 + m * .0022 * v * v / 4;
+    const sky = this.sky.at(this.t), roof = T.inTunnel(c.loc.i); const zn = c.air < .05 && !c.titan ? T.zone(c.s, c.loc.lat) : null, [zm, zd] = zn ? ZONE[zn.k] : [1, 0]; if (zn?.k !== c.zone) { c.zone = zn?.k; if (zn) this.emit('zone', c, zn.k); }
+    const cold = k => k + (1 - k) * c.pk.cold; let mu = c.mu * cold(zn?.k === 'water' && v < 22 ? .9 : zm) * (verge ? frost ? cold(.5) : .62 : frost ? cold(.93) : 1) * (roof ? 1 : cold(sky.grip)) * (c.rail ? 1.55 : 1) * (c.slick ? .28 : 1) * (c.slam > .05 ? .45 : 1) * (c.riot > 0 ? c.arch.grip : 1) * c.mod.grip, N0 = m * G / 4 + m * .0022 * v * v / 4;
     c.drifting = inp.drift && v > 11 && c.air < .1 && !c.out && (abs(c.steer) > .2 || c.drifting && abs(beta) > .08);
     // Hands and feet take time: the wheel turns slower at speed and springs back quicker, pedals travel.
     const back = inp.steer * c.steer <= 0 || abs(inp.steer) < abs(c.steer), rate = (back ? 9 : 4.2 + 3.4 * exp(-v / 22)) * dt * (c.riot > 0 ? c.arch.steer : 1); c.steer += cl(inp.steer - c.steer, -rate, rate);
@@ -186,7 +187,7 @@ export class Race {
     if (c.gasK > 0) a = min(c.acc * c.mod.acc * min(RIOT.capAcc, (hot ? 1.55 : 1) * (R ? R.acc : 1)), pow / max(6, abs(vf))) * pull * c.gasK * (c.emp ? .12 : 1);
     if (!inp.brake && vf > 1) a -= (1 - c.gasK) * (.5 + 2.4 * E.rev * (geared ? 1 : .7));
     const engine = !(inp.brake);
-    if (inp.brake) a = vf > 1 ? -(23 + v * .16) * c.brakeK : this.live ? (vf > -14 ? -9 * c.brakeK : 0) : -cl(vf * 20, -15, 15);
+    if (inp.brake) a = vf > 1 ? -(23 + v * .16) * c.brakeK * (roof ? 1 : cold(sky.grip)) : this.live ? (vf > -14 ? -9 * c.brakeK : 0) : -cl(vf * 20, -15, 15);
     let ground = 0, slip = 0, need = 0, have = 0; const wv = [];
     for (let i = 0; i < 4; i++) {
       const front = i < 2, o = rot(q, i % 2 ? -HW : HW, 0, front ? FZ : -FZ), p = [c.x + o[0], c.y + o[1], c.z + o[2]], rd = T.locate(p[0], p[2], c.loc.i, p[1]);
@@ -203,7 +204,7 @@ export class Race {
       push([n[0] * load + sx * fxl + lx * fy, n[1] * load, n[2] * load + sz * fxl + lz * fy], pt);
     }
     c.spun = have ? cl(need / have - 1, 0, 1) : 0; c.susp = wv; c.slip = ground > 1 ? max(slip, c.spun > .04 && v < 30 ? 3 + c.spun * 4 : 0) : 0; const on = ground / 4;
-    const cd = c.pow * (R ? R.acc : 1) / (ctop * (R ? R.top : 1)) ** 3 * (c.draft > .3 ? .72 : 1), dr = v * v * cd + (verge && on ? 1.6 + v * .035 : .12) + (v > top ? (v - top) * .5 * (hot ? .55 : 1) : 0) + (c.emp ? 3 : 0) + (c.dragT ? c.dragT : 0) + (v > 14 ? zd : 0); c.dragT = 0;
+    const cd = c.pow * (R ? R.acc : 1) / (ctop * (R ? R.top : 1)) ** 3 * (c.draft > .3 ? .72 : 1), dr = v * v * cd + (roof ? 0 : sky.drag) + (verge && on ? 1.6 + v * .035 : .12) + (v > top ? (v - top) * .5 * (hot ? .55 : 1) : 0) + (c.emp ? 3 : 0) + (c.dragT ? c.dragT : 0) + (v > 14 ? zd : 0); c.dragT = 0;
     if (v > .3) { F[0] -= c.vx / v * dr * m; F[2] -= c.vz / v * dr * m; }
     if (on) { // Steering help: ask for a sensible yaw rate, hold drifts below about 50 degrees.
       // beta follows the stick in a drift; otherwise the car is eased back in line with where it is going.
@@ -223,7 +224,7 @@ export class Race {
       if (abs(over) > edge) { const a = cl((over - sign(over) * edge) * -30 - side * (side * over > 0 ? 7 : 2), -110, 110) * m; F[0] -= tz * a; F[2] += tx * a; }
       if (v > 8) M[1] += m * cl(angDiff(atan2(c.vx, c.vz), c.h), -.6, .6) * 7;
     }
-    if (T.def.wind && v > 12 && !T.inTunnel(c.loc.i)) { const g = this.gust() * T.def.wind * m; F[0] += g * .92; F[2] += g * .39; }
+    const blow = (T.def.wind || 0) + sky.wind; if (blow && v > 12 && !roof) { const g = this.gust() * blow * m; F[0] += g * .92; F[2] += g * .39; }
     if (c.hook && c.hookTo) { const o = c.hookTo, dx = o.x - c.x, dz = o.z - c.z, d = hypot(dx, dz) || 1; if (d < 7 || c.hookTo.finish) c.hook = 0; else { F[0] += dx / d * 24 * m; F[2] += dz / d * 24 * m; } }
     if (c.slam > .05 && c.slamTo && c.air < .3) { const o = c.slamTo, dx = o.x - c.x, dz = o.z - c.z, d = hypot(dx, dz) || 1; if (d < 12) { F[0] += dx / d * 52 * m; F[2] += dz / d * 52 * m; } }
     for (const o of this.cars) if (o !== c) { if (o.hook > 0 && o.hookTo === c) { c.dragT += 7; } if (o.well > 0 && c.ghost <= 0) { const dx = o.x - c.x, dz = o.z - c.z, d = hypot(dx, dz); if (d < 42 && d > 4) { c.dragT += 9; F[0] += dx / d * 9 * m; F[2] += dz / d * 9 * m; } } }
