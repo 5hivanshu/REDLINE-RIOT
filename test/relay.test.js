@@ -8,7 +8,7 @@ import { player, until, wait, wire } from './wire.mjs';
 const server = http.createServer(), lines = pairs(server, '/api/relay'); await new Promise(r => server.listen(0, '127.0.0.1', r)); const at = `127.0.0.1:${server.address().port}`, url = `ws://${at}/api/relay`, socks = new Set();
 after(() => { server.closeAllConnections(); server.close(); for (const s of socks) s.terminate(); });
 class Socket extends WebSocket { constructor(u) { super(u, { origin: `http://${at}` }); socks.add(this); this.on('error', () => {}); } }
-const quick = { Socket, first: 1500, again: 600, pair: 300, hop: 80, pause: 20 }, line = (w, s) => { const c = relayLine(url, w, s, quick), got = []; let shut = false; c.on('data', m => got.push(m)); c.on('close', () => { shut = true; }); return { c, got, get shut() { return shut; } }; };
+const quick = { Socket, first: 1500, again: 1500, beat: 30, mute: 150, pair: 300, hop: 80, pause: 20 }, line = (w, s) => { const c = relayLine(url, w, s, quick), got = []; let shut = false; c.on('data', m => got.push(m)); c.on('close', () => { shut = true; }); return { c, got, get shut() { return shut; } }; };
 test('what is said arrives once and in order, even when the relay hangs up in between', async () => {
   const w = word(), a = line(w, 'a'), b = line(w, 'b'); a.c.send({ n: 0 }); await until(() => a.c.open && b.c.open, 'open');
   for (let i = 1; i < 60; i++) { a.c.send({ n: i }); b.c.send({ n: -i }); if (i % 20 === 0) for (const l of lines.values()) (i % 40 ? l.a : l.b)?.terminate(); await wait(4); }
@@ -19,6 +19,9 @@ test('the two reach different machines: they call again until they meet', async 
   const other = http.createServer(); pairs(other, '/api/relay'); await new Promise(r => other.listen(0, '127.0.0.1', r)); const far = `127.0.0.1:${other.address().port}`; let n = 0;
   class Lost extends WebSocket { constructor(u) { const h = ++n < 4 ? far : at; super(u.replace(at, h), { origin: `http://${h}` }); socks.add(this); this.on('error', () => {}); } }
   const w = word(), a = relayLine(url, w, 'a', quick), b = relayLine(url, w, 'b', { ...quick, Socket: Lost }); await until(() => a.open && b.open, 'met', 2500); assert.ok(n >= 4); a.close(); b.close(); other.closeAllConnections(); other.close();
+});
+test('a line that dies without a word is noticed and replaced', async () => {
+  const w = word(), a = line(w, 'a'), b = line(w, 'b'); await until(() => a.c.open && b.c.open, 'open'); const l = [...lines.values()][0]; l.a.pause(); l.a.send = () => {}; l.b.pause(); l.b.send = () => {}; a.c.send({ n: 1 }); b.c.send({ n: 2 }); await until(() => b.got.length && a.got.length, 'through again', 3000); assert.deepEqual([a.got, b.got], [[{ n: 2 }], [{ n: 1 }]]); assert.ok(!a.shut && !b.shut); a.c.close(); await until(() => b.shut, 'end');
 });
 test('nobody there, another website, a made-up word: no line', async () => {
   const a = line(word(), 'a'); await until(() => a.shut, 'gives up', 4000); assert.ok(!a.c.open);
