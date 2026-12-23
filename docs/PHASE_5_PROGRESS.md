@@ -1,6 +1,6 @@
 # Phase 5 progress
 
-Branch `feature/phase-5-living-worlds`, pushed. Not merged, not deployed.
+Branch `feature/phase-5-living-worlds`. Merged into `main` on 23 December 2026.
 
 | Commit | Content |
 |---|---|
@@ -17,4 +17,4 @@ Branch `feature/phase-5-living-worlds`, pushed. Not merged, not deployed.
 
 **Needs somebody else:** real phones, friends in other networks, sounds by ear, a Supabase project for accounts.
 
-**Next:** the decision to merge.
+**Next:** a playtest with friends on real phones.

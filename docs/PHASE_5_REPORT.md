@@ -1,6 +1,6 @@
 # Phase 5 report
 
-Branch `feature/phase-5-living-worlds`. Not merged, not deployed. No new dependency.
+Branch `feature/phase-5-living-worlds`. Merged into `main` on 23 December 2026. No new dependency.
 
 ## A. Summary
 
