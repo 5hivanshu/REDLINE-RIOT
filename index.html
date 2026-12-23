@@ -25,12 +25,12 @@
     <p id="risk" aria-live="polite"></p>
     <div id="home">
       <button id="solo" class="big">Race now</button>
-      <div class="pair"><button id="duo">1v1 room</button><button id="host">Room for 6</button></div>
+      <div class="pair"><button id="duo">1v1 room</button><button id="host">Group room</button></div>
       <form id="joinf"><input id="code" placeholder="Room code" maxlength="5" autocomplete="off" aria-label="Room code"><button>Join</button></form>
     </div>
     <div id="lobby" hidden>
       <p class="codeline">Room <b id="rc"></b><button id="copy" type="button">Copy invite link</button></p>
-      <p class="hint">Only people with this code or link can join.</p><p id="lag" role="status"></p><ol id="slots"></ol>
+      <p class="hint">Only people with this code or link can join.</p><div id="size" class="opt"><span>Players</span><div class="seg" role="group" aria-label="Players in this room"></div></div><p id="lag" role="status"></p><ol id="slots"></ol>
       <button id="rdy" type="button" aria-pressed="false">Ready</button>
       <button id="start" class="big">Start race</button><p id="wait" hidden>Waiting for the host to start.</p><div class="quick"></div><p id="talk" role="log"></p>
       <button id="leave" class="ghost">Leave room</button>

@@ -10,7 +10,7 @@ import { cleanPlay, suits } from './modes/setup.js';
 
 const PRE = 'redline-riot-v5-', VERSION = 5, ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const WHY = { 'peer-unavailable': 'No room with that code. Check it with your friend.', network: 'Can\'t reach the matchmaking server. Check your internet.', 'server-error': 'Matchmaking server is having a moment. Try again.', 'browser-incompatible': 'This browser can\'t do online play. Try Chrome or Edge.' };
-const NO = { version: 'Your game versions differ. Both reload the page, then try again.', full: 'That room is full (6 cars max).', duo: 'That 1v1 already has two players.', racing: 'They\'re mid-race. Try again when it ends.' };
+const NO = { version: 'Your game versions differ. Both reload the page, then try again.', full: 'That room is full.', duo: 'That 1v1 already has two players.', racing: 'They\'re mid-race. Try again when it ends.' };
 const QUIET = 20000, SOON = 15000; // ms of silence before someone counts as gone (a phone building an arena can be silent for a while), and the longest wait for a room
 /** Fingerprint of a player's secret. Everyone knows the fingerprint, only the player knows the secret, so nobody can take another's place. shortcut: not a cryptographic hash, enough for a room among friends. */
 export function mark(s) { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of s) { const c = ch.charCodeAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
@@ -144,7 +144,7 @@ export function createNet(on, getPeer = () => retry('online play', () => import(
         if (old && m.v === VERSION) { // someone we know: same place, same car
           id = old.id; const before = conns.get(id), gap = old.away, have = m.have === match && phase !== 'lobby'; conns.set(id, c); if (before && before !== c) before.close(); clearTimeout(away.get(id)); away.delete(id); old.away = false; if (have) { c.rdy = c.racing = phase === 'race'; c.send({ ...hello, id, snap: gap && phase === 'race' ? on.snap?.(id) : undefined }); on.returned?.(id); } else { c.send({ ...hello, id }); if (hello.phase !== 'lobby') c.send({ t: 'go', ...last }); } lobby(); return;
         }
-        const why = m.v !== VERSION ? 'version' : phase !== 'lobby' ? 'racing' : play.duo && players.length > 1 ? 'duo' : players.length >= MAX ? 'full' : ''; if (why) { c.send({ t: 'no', why }); setTimeout(() => c.close(), 800); return; }
+        const why = m.v !== VERSION ? 'version' : phase !== 'lobby' ? 'racing' : players.length >= play.size ? play.duo ? 'duo' : 'full' : ''; if (why) { c.send({ t: 'no', why }); setTimeout(() => c.close(), 800); return; }
         id = [0, 1, 2, 3, 4, 5].find(i => !players.some(p => p.id === i)); conns.set(id, c); players.push({ id, cfg: sanitize(m.cfg), h }); c.send({ ...hello, id }); lobby(); on.joined?.(players.at(-1));
       } else if (id < 0 || !own()) return;
       else if (m.t === 'rdy') { c.rdy = true; if (!waiting && phase === 'race') { c.racing = true; c.send({ t: 'start', late: (now() - began) / 1000, snap: on.snap?.(id, true) }); on.returned?.(id); } /* slower than everyone waits for: drop in where the race is now */ else check(id); }

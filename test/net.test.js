@@ -28,3 +28,7 @@ test('1v1: two people, no bots, a third is turned away, and it stays 1v1 when th
   const w = wire(), [h, g] = await room(w, 0).then(async ([h]) => { h.n.setPlay({ mode: 'classic', bots: 5, duo: true }, 'coast'); const g = player(w, 'G'); g.n.join(h.n.code, g.cfg); await until(() => h.n.players.length === 2 && g.n.play.duo, 'friend in'); return [h, g]; }); assert.equal(g.n.play.bots, 0);
   const x = player(w, 'X'); x.n.join(h.n.code, x.cfg); await until(() => x.has('fail'), 'turned away'); assert.match(x.of('fail')[0][1], /1v1/); assert.equal(h.n.players.length, 2); h.n.leave(); await until(() => g.n.role === 'host', 'friend runs the room'); assert.ok(g.n.play.duo); g.n.leave();
 });
+test('the host chooses how many fit in: a fourth is turned away from a room for three, and let in once it is bigger', async () => {
+  const w = wire(), [h, a, b] = await room(w, 2); h.n.setPlay({ mode: 'classic', size: 3 }, 'coast'); await until(() => a.n.play.size === 3, 'guests know'); const x = player(w, 'X'); x.n.join(h.n.code, x.cfg); await until(() => x.has('fail'), 'turned away'); assert.match(x.of('fail')[0][1], /full/); assert.equal(h.n.players.length, 3);
+  h.n.setPlay({ ...h.n.play, size: 4 }, 'coast'); const y = player(w, 'Y'); y.n.join(h.n.code, y.cfg); await until(() => h.n.players.length === 4, 'fourth in'); [y, b, a, h].forEach(p => p.n.leave());
+});
