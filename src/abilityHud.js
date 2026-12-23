@@ -24,11 +24,11 @@ export const pressNow = (race, c, k, held) => { if (held < 1.6) return false; co
 
 /** g = { mode(): manual, assist or auto; key(): the key for "use"; touch; sfx(k); pick(i) } */
 export function createAbilityHud(g) {
-  const offer = $('#offer'), item = $('#item'), run = $('#running'), note = $('#abil'); let shown = null, cards = [], best = 0, held = 0, had = null, noteT = 0, acts = [], flash = null, flashT = 0, wait = 0;
+  const offer = $('#offer'), item = $('#item'), run = $('#running'), note = $('#abil'), warn = $('#warn'); let shown = null, cards = [], best = 0, held = 0, had = null, noteT = 0, acts = [], flash = null, flashT = 0, wait = 0;
   const say = (title, sub, k, tone = '') => { note.replaceChildren(el('i', { innerHTML: icon(k) }), el('b', { textContent: title }), el('span', { textContent: sub || '' })); note.className = tone; note.style.setProperty('--c', SKILLS[k]?.c || '#ffb24a'); note.hidden = false; void note.offsetWidth; note.classList.add('in'); noteT = 2.4; };
   return {
-    say, clear() { offer.hidden = note.hidden = true; run.replaceChildren(); shown = had = null; acts = []; held = noteT = flashT = 0; },
-    /** A skill of the player's has started. */ began(k, sig) { const l = LASTS[k]; if (l) { acts = acts.filter(a => a.f !== l[0]); acts.push({ k, f: l[0], d: 0, sig }); } },
+    say, get busy() { return !note.hidden; }, clear() { offer.hidden = note.hidden = warn.hidden = true; run.replaceChildren(); shown = had = null; acts = []; held = noteT = flashT = 0; },
+    /** A skill of the player's has started. */ began(k, sig) { const l = LASTS[k]; if (l) { acts = acts.filter(a => a.f !== l[0] || a.e?.remove()); acts.push({ k, f: l[0], d: 0, sig }); } },
     flash(s) { flash = s; flashT = 1; },
     update(race, c, dt) {
       const m = g.mode(), O = c.offer;
@@ -45,7 +45,8 @@ export function createAbilityHud(g) {
       // what is running: read from the car itself, so the seconds are true
       if (c.shield > 0 && !acts.some(a => a.f === 'shield')) acts.push({ k: 'shield', f: 'shield', d: 0 }); if (c.emp > 0 && !acts.some(a => a.f === 'emp')) acts.push({ k: 'emp', f: 'emp', d: 0, bad: true });
       for (const a of acts) { const t = c[a.f]; a.d = max(a.d, t); if (!a.e) { a.e = el('div', { className: a.bad ? 'bad' : '' }, el('i', { innerHTML: icon(a.k) }), el('b', { textContent: a.bad ? 'Engine cut' : SKILLS[a.k].n }), el('span'), el('u')); a.e.style.setProperty('--c', SKILLS[a.k].c); run.append(a.e); }
-        if (t > 0) { txt(a.e.children[2], t.toFixed(1)); a.e.lastChild.style.transform = `scaleX(${min(1, t / a.d)})`; } else if (!a.end) { a.end = .8; a.e.classList.add('end'); txt(a.e.children[2], a.bad ? 'Restarted' : flashT > 0 && flash ? flash : 'Expired'); a.e.lastChild.style.transform = 'scaleX(0)'; } else if ((a.end -= dt) <= 0) { a.e.remove(); a.gone = true; } }
+        if (t > 0) { txt(a.e.children[2], t.toFixed(1)); a.e.lastChild.style.transform = `scaleX(${min(1, t / a.d)})`; } else if (!a.end) { a.end = .8; if (!a.sig) g.ends(a.k); a.e.classList.add('end'); txt(a.e.children[2], a.bad ? 'Restarted' : flashT > 0 && flash ? flash : 'Expired'); a.e.lastChild.style.transform = 'scaleX(0)'; } else if ((a.end -= dt) <= 0) { a.e.remove(); a.gone = true; } }
+      const M = race.missiles.filter(m => m.to === c.id).map(m => hypot(m.x - c.x, m.z - c.z) / max(12, m.v - hypot(c.vx, c.vz))).sort((a, b) => a - b)[0]; warn.hidden = M === undefined || c.out > 0; if (!warn.hidden) { txt(warn.children[2], c.shield > 0 ? 'Your shield will stop it' : c.item === 'shield' || c.item === 'ghost' ? `Use ${SKILLS[c.item].n} now` : `${min(9.9, M).toFixed(1)} s`); g.incoming(M); }
       if (acts.some(a => a.gone)) acts = acts.filter(a => !a.gone); if (flashT > 0) flashT -= dt; if (noteT > 0 && (noteT -= dt) <= 0) note.hidden = true;
     },
     /** Names, key and icon of the slot; called when something changes. */

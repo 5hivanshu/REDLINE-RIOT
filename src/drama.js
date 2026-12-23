@@ -32,7 +32,7 @@ export function createDrama(scene, fx, lamp) {
   const ripple = (x, y, z, k = .03, d = .55) => { if (!calm) Object.assign(wave, { x, y: y + 1, z, k, d, t: d }); };
   /** One light, already part of the scene, borrowed for the flash so surroundings really light up. */
   const flash = (x, y, z, color, power) => { lit = power; lamp.color.set(color); lamp.angle = 1.25; lamp.distance = 60; lamp.position.set(x, y + 8, z); lamp.target.position.set(x, y, z); };
-  const wash = (color, k) => { if (!calm) { col.set(color); k = min(k, .1 / max(.1, col.r * .3 + col.g * .6 + col.b * .1)); /* yellow and white wash out far more than violet at the same strength */ tint.setRGB(max(tint.r, col.r * k), max(tint.g, col.g * k), max(tint.b, col.b * k)); } };
+  const wash = (color, k) => { if (!calm) { col.set(color); k = min(k, .06 / max(.1, col.r * .3 + col.g * .6 + col.b * .1)); /* yellow and white wash out far more than violet at the same strength */ tint.setRGB(max(tint.r, col.r * k), max(tint.g, col.g * k), max(tint.b, col.b * k)); } };
   const many = (n, f) => { for (let i = 0, m = n * some; i < m; i++) f(i, i / m); }, S = fx.spawn, after = (t, f) => later.push({ t, f });
   const circle = (n, r, f) => many(n, (i, q) => { const a = q * 2 * PI + R(.1); f(sin(a), cos(a), r, i); });
   const bolt = (x, y, z, color, h = 24) => { let bx = R(5), bz = R(5); many(46, (i, q) => { bx += R(.9) - bx * q * .12; bz += R(.9) - bz * q * .12; const e = 1 - q; S(x + bx * e, y + h * e, z + bz * e, 0, 0, 0, { life: .16 + rnd() * .14, s: .42, c: i % 3 ? color : '#ffffff', k: 7 }); }); fx.sparks(x, y + .6, z, 26 * some | 0, color, 12); glow(x, y, z, color, 7, .4); };
@@ -62,7 +62,7 @@ export function createDrama(scene, fx, lamp) {
     slow(k, t) { if (!calm) { slowTo = k; slowT = t; } },
     pace(dt, now) { if (slowT > 0) slowT -= dt; return now + ((slowT > 0 ? slowTo : 1) - now) * min(1, dt * (slowT > 0 ? 22 : 5)); },
     skill(c, k, color, me, big) {
-      const fx_ = sin(c.h), fz = cos(c.h), p = { x: c.x, y: c.loc.y, z: c.z, fx: fx_, fz, b: d => [c.x - fx_ * d, c.z - fz * d] }; ABILITY[k]?.(c, p); glow(p.x, p.y, p.z, color, big ? 11 : 7, .6, { car: c }); if (me) { flash(p.x, p.y, p.z, color, big ? 300 : 200); wash(color, big ? .3 : .16); }
+      const fx_ = sin(c.h), fz = cos(c.h), p = { x: c.x, y: c.loc.y, z: c.z, fx: fx_, fz, b: d => [c.x - fx_ * d, c.z - fz * d] }; ABILITY[k]?.(c, p); glow(p.x, p.y, p.z, color, big ? 11 : 7, .6, { car: c }); if (me) { flash(p.x, p.y, p.z, color, big ? 260 : 120); wash(color, big ? .22 : .08); }
     },
     blast(x, y, z, near, car) {
       const k = near > .5 && near < 1 ? .5 : 1; fx.boom(x, y, z, k); flash(x, y, z, '#ff9a4a', 420 * k); glow(x, y, z, '#ff7a2a', 17, 1.1); if (near > .2) { ripple(x, y, z, .05 * near, .65); wash('#ff8a3a', .35 * near * k); }

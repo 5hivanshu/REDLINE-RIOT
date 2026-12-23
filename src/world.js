@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { makeTrack, N } from './track.js';
 import { ARENAS } from './arenas.js';
 import { LIGHT, SHADE, time } from './paint.js';
+import { WEAR, wearMap } from './roadWear.js';
 import { std, C } from './cars.js';
 import { once, retry } from './load.js';
 import { lite } from './tier.js';
@@ -170,20 +171,19 @@ export function createWorld(scene, renderer, quality) {
 
     /* road */
     const corner = i => abs(K[i]) > .0062, kc = Array.from({ length: N }, (_, i) => { for (let d = -5; d <= 5; d++) if (corner((i + d + N) % N)) return true; return false; });
-    const rp = [[-HALF, 0], [-HALF / 2, 0], [0, 0], [HALF / 2, 0], [HALF, 0]]; rp.uvLat = true; const road = patch(new THREE.MeshStandardMaterial({ roughness: .85 }), {
-      dv: 'varying vec2 vR;', v: 'vR=uv;', u: { aD: { value: aD }, aN: { value: aN }, uDust: { value: C(L.tD) }, uWet: { value: L.wet } },
-      // Scanned pit-lane asphalt, then what racing does to it: resurfaced panels, tar seams, rubber, worn paint, dirt and water.
-      f: `float l=abs(vR.x),e=float(${HALF.toFixed(2)})-l,dd=length(vW-cameraPosition),n1=fbm(vW.xz*.06),n2=fbm(vW.xz*.9),n3=vno(vW.xz*7.); vec2 ro; vec3 a=patchy(aD,vR/2.4,vno(vW.xz*.22),ro); float st=dot(a,vec3(.333)); a=mix(vec3(st),a,.55)*(1.05+n1*1.05);
-        float wob=(n2-.47)*.16; vec2 cs=vec2(4.2,27.),cq=(vR+vec2(wob,wob*2.)+vec2(0.,cs.y*.5*mod(floor(vR.x/cs.x),2.)))/cs,cf=fract(cq); float ch=h21(floor(cq)),ed=min(min(cf.x,1.-cf.x)*cs.x,min(cf.y,1.-cf.y)*cs.y),aa=max(.015,dd*.0013),pn=step(.72,ch); a*=mix(1.,.62+.3*fract(ch*37.),pn*smoothstep(0.,aa,ed));
-        float seam=pn*(1.-smoothstep(.03,.03+aa,ed)),sn=(1.-smoothstep(.0015,.005+dd*.0001,abs(fbm(vW.xz*vec2(.13,.31)+4.)-.47)))*smoothstep(.53,.6,fbm(vW.xz*.11+9.))*.6; float tar=max(seam,sn)*smoothstep(90.,30.,dd); a=mix(a,vec3(.012),tar*.85);
-        float rub=exp(-pow((l-1.7)/.7,2.))+.75*exp(-pow((l-4.3)/.9,2.)),sk=smoothstep(.5,.72,texture2D(uN,vec2(vR.x*.11,vR.y*.0022)).r)*smoothstep(.42,.6,n1+.1); a*=1.-.38*rub*(.5+n1); a=mix(a,vec3(.017),sk*.5*(.6+.4*n3));
-        float pt=smoothstep(.2,.42,n2*.6+n3*.15+st*1.4-.06),ln=1.-smoothstep(.075,.075+aa,abs(e-.45)); ${id === 'bay' ? 'float ds=step(fract(vR.y/9.),.45); ln=max(ln,(1.-smoothstep(.07,.07+aa,abs(l-4.4)))*ds);' : ''}${id === 'harbor' ? 'float ds=step(fract(vR.y/12.),.42); ln=max(ln,(1.-smoothstep(.07,.07+aa,l))*ds); ln=max(ln,(1.-smoothstep(.07,.07+aa,abs(l-4.2)))*ds*.9);' : ''} ln*=.25+.65*pt; a=mix(a,vec3(.62,.61,.57)*(.75+n2*.4),ln); ${id === 'bay' ? 'float yl=(1.-smoothstep(.07,.07+aa,abs(l-.2)))*(.25+.65*pt); a=mix(a,vec3(.6,.33,.02)*(.75+n2*.4),yl);' : ''}
-        float du=smoothstep(1.9,-.25,e+(n2-.47)*3.4+(st-.15)*2.)*${town ? '.3' : '.85'}; a=mix(a,uDust*uDust*(.3+n2*.55),du); float pud=smoothstep(.56,.64,n1+.14*n2-st*.12)*uWet,wt=uWet*(1.-du)*smoothstep(.3,.6,n1+n2*.15); a*=1.-.45*wt-.3*pud; diffuseColor.rgb=a;`,
-      rough: 'float rr=mix(.8-.2*rub*n1-.45*st,.55,ln); rr=mix(rr,.6,max(tar,sk*.35)); rr=mix(rr,.3+.35*st+.12*n2,wt*(uWet>.5?1.:.55)); roughnessFactor=mix(rr,' + (quality ? '.2' : '.035') + ',step(.02,pud)*pud);',
-      nor: 'vec2 tn=textureGrad(aN,vR/2.4+ro,dFdx(vR/2.4),dFdy(vR/2.4)).xy*2.-1.; tn=tn*(1.25/(1.+dd*.035))+slope(vW.xz*.5)*.03; nw=normalize(nw+vec3(tn.x,0.,tn.y)*(1.-pud)*(1.-.7*tar)*(1.-.4*wt));',
+    const rp = [[-HALF, 0], [-HALF / 2, 0], [0, 0], [HALF / 2, 0], [HALF, 0]]; rp.uvLat = true; const worn = wearMap(HALF, { town, small: lite, seed: 3 + id.length }), road = patch(new THREE.MeshStandardMaterial({ roughness: .95, envMapIntensity: .55 }), {
+      dv: 'varying vec2 vR;', v: 'vR=uv;', u: { aD: { value: aD }, aN: { value: aN }, tWear: { value: worn }, uDust: { value: C(L.tD) }, uWet: { value: L.wet } },
+      // Scanned asphalt gives the grain, one drawn picture (roadWear.js) gives the history: repairs, tar, cracks, stains. Then paint, dirt and water.
+      f: `float l=abs(vR.x),e=float(${HALF.toFixed(2)})-l,dd=length(vW-cameraPosition),n1=fbm(vW.xz*.06),n2=fbm(vW.xz*.9),n3=vno(vW.xz*7.); vec2 ro; vec3 a=patchy(aD,vR/2.4,vno(vW.xz*.22),ro); float st=dot(a,vec3(.333)); vec3 wr=texture2D(tWear,vec2(vR.x/${(HALF * 2).toFixed(2)}+.5,vR.y/${WEAR}.)).rgb;
+        float grit=mix(1.,.45+st*5.2,.8/(1.+dd*.02)); a=mix(vec3(st),a,.5)*grit*(.5+1.15*n1)*mix(.3,1.72,wr.r); float tar=wr.g; a=mix(a,vec3(.007),tar*.93);
+        float rub=exp(-pow((l-1.7)/.7,2.))+.75*exp(-pow((l-4.3)/.9,2.)),sk=smoothstep(.46,.66,texture2D(uN,vec2(vR.x*.11,vR.y*.0022)).r)*smoothstep(.4,.58,n1+.1); a*=1.-.34*rub*(.4+n1); a=mix(a,vec3(.008),sk*.66*(.6+.4*n3));
+        float aa=max(.015,dd*.0013),pt=smoothstep(.27,.47,n2*.6+n3*.17+st*1.2-.05-.16*abs(wr.r-.5)-.3*tar),ln=1.-smoothstep(.075,.075+aa,abs(e-.45)); ${id === 'bay' ? 'float ds=step(fract(vR.y/9.),.45); ln=max(ln,(1.-smoothstep(.07,.07+aa,abs(l-4.4)))*ds);' : ''}${id === 'harbor' ? 'float ds=step(fract(vR.y/12.),.42); ln=max(ln,(1.-smoothstep(.07,.07+aa,l))*ds); ln=max(ln,(1.-smoothstep(.07,.07+aa,abs(l-4.2)))*ds*.9);' : ''}${['coast', 'canyon', 'frost'].includes(id) ? 'float ds=step(fract(vR.y/12.),.36); ln=max(ln,(1.-smoothstep(.07,.07+aa,l))*ds*.8);' : ''} ln*=.12+.8*pt; a=mix(a,vec3(.5,.49,.45)*(.7+n2*.4),ln); ${id === 'bay' ? 'float yl=(1.-smoothstep(.07,.07+aa,abs(l-.2)))*(.15+.75*pt); a=mix(a,vec3(.6,.33,.02)*(.75+n2*.4),yl);' : ''}
+        float du=smoothstep(1.9,-.25,e+(n2-.47)*3.4+(st-.15)*2.)*${town ? '.3' : '.85'}; a=mix(a,uDust*uDust*(.3+n2*.55),du); float pud=smoothstep(.56,.64,n1+.14*n2-st*.12+.03*(.5-wr.r))*uWet,wt=uWet*(1.-du)*smoothstep(.3,.6,n1+n2*.15); a*=1.-.45*wt-.3*pud; diffuseColor.rgb=a;`,
+      rough: 'float rr=mix(1.02-.3*(wr.b-.5)-.35*st,.6,ln); rr=mix(rr,.74,max(tar*.8,sk*.3)); rr=mix(rr,.3+.35*st+.12*n2,wt*(uWet>.5?1.:.55)); roughnessFactor=clamp(mix(rr,' + (quality ? '.2' : '.035') + ',step(.02,pud)*pud),.03,1.);',
+      nor: 'vec2 tn=textureGrad(aN,vR/2.4+ro,dFdx(vR/2.4),dFdy(vR/2.4)).xy*2.-1.; tn=tn*(1.9/(1.+dd*.03))+slope(vW.xz*.5)*.03; nw=normalize(nw+vec3(tn.x,0.,tn.y)*(1.-pud)*(1.-.6*tar)*(1.-.4*wt));',
       emi: id === 'harbor' ? 'float lk=floor(vR.y/27.+.5),lg=0.; for(float i=-1.;i<2.;i++){ float n=lk+i,sd=mod(n,2.)<.5?-1.:1.; vec2 q=vec2(vR.x-sd*4.,vR.y-n*27.)/vec2(5.2,8.5); lg+=exp(-dot(q,q)); } totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.66,.36)*lg*3.4+vec3(1.,.62,.32)*lg*.012;' : '',
       out: 'gl_FragColor.a=1.-min(1.,pud+wt*.85);' });
-    road.userData.tex = []; road.userData.order = 7; add(sweep(rp, { smooth: true }), road);
+    road.userData.tex = [worn]; road.userData.order = 7; add(sweep(rp, { smooth: true }), road);
     const kerbM = patch(new THREE.MeshStandardMaterial({ roughness: .6, side: 2 }), { dv: 'varying vec2 vR;', v: 'vR=uv;', f: `float n=fbm(vW.xz*1.3); vec3 a=mix(${id === 'harbor' ? 'vec3(.55,.42,.03),vec3(.02)' : id === 'frost' ? 'vec3(.03,.1,.32),vec3(.72)' : 'vec3(.5,.02,.02),vec3(.72,.71,.68)'},step(.5,fract(vR.y/3.2))); float sk=smoothstep(.42,.62,texture2D(uN,vec2(vR.x*.5,vR.y*.006)).r); diffuseColor.rgb=mix(a*(.45+.6*n)*(.8+.3*vno(vW.xz*9.)),vec3(.03),sk*.6);` });
     for (const s of [1, -1]) { const p = [[s * (HALF - .15), .012], [s * (HALF + .25), .06], [s * (HALF + .9), .07], [s * (HALF + 1.15), -.02]]; add(sweep(s > 0 ? p : p.reverse(), { smooth: true, skip: i => !kc[i] }), kerbM); }
     for (const r of T.ramps) if (!r.gap) { // jump: painted deck with a drop at the end
