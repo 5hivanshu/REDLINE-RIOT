@@ -7,6 +7,10 @@ export function cleanHud(h) {
   h = h && typeof h === 'object' ? h : {}; const at = {}; for (const k in PARTS) { const p = h.at?.[k]; if (Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) at[k] = p.map(v => num(v, -.8, .8, 0)); }
   return { size: num(h.size, .75, 1.3, 1), alpha: num(h.alpha, .3, 1, 1), sens: num(h.sens, .6, 1.6, 1), scale: num(h.scale, .8, 1.25, 1), map: num(h.map, .6, 1.4, 1), left: h.left === true, compact: h.compact === true, easy: h.easy === true, at };
 }
+/** Where the thumb's middle is now: past full lock it comes along, so that turning back works at once instead of after a dead stretch. */
+export const follow = (from, x, reach) => Math.min(Math.max(from, x - reach), x + reach);
+/** Thumb to front wheels: small corrections are gentle, full lock stays full lock. */
+export const fine = v => Math.sign(v) * Math.abs(v) ** 1.35;
 /** Keep a part inside the screen: how far it may still be moved from where it is. */
 export const keepIn = (r, dx, dy, w, h) => [Math.min(Math.max(dx, 4 - r.left), w - 4 - r.right), Math.min(Math.max(dy, 4 - r.top), h - 4 - r.bottom)];
 /** Do two boxes { left, top, right, bottom } cover each other? A hair's breadth does not count. */

@@ -28,7 +28,7 @@ export const speed = c => hypot(c.vx, c.vz);
 export const PLAIN = Object.freeze({ top: 1, acc: 1, grip: 1, armor: 1, dmg: 1, mass: 1, grav: 1, cool: 1, draft: 1, heal: 1, size: 1 });
 
 export function newCar(id, cfg, slot, local, bot) {
-  const st = CARS[cfg.body] || CARS[0], pk = { top: 1, acc: 1, tough: 1, drift: 1, calm: 1, cold: 0, ...DRIVERS[cfg.driver]?.perk }, c = { pk, id, mod: PLAIN, gone: false, team: '', cfg, slot, local, bot, st, top: (56 + st.sp * .28) * pk.top, acc: (7 + st.ac * .055) * pk.acc, pow: (330 + st.ac * 2.6) * pk.acc, mu: 1.42 + st.gr * .0072, V: VOICES[cfg.body] || VOICES[0], eng: {}, shift: null, gasK: 0, brakeK: 0, m0: 850 + st.ma * 9, tough: (1.35 - st.ma * .006) * pk.tough };
+  const st = CARS[cfg.body] || CARS[0], pk = { top: 1, acc: 1, tough: 1, drift: 1, calm: 1, cold: 0, ...DRIVERS[cfg.driver]?.perk }, c = { pk, id, mod: PLAIN, gone: false, team: '', cfg, slot, local, bot, st, top: (56 + st.sp * .28) * pk.top, acc: (7 + st.ac * .055) * pk.acc, pow: (330 + st.ac * 2.6) * pk.acc, mu: 1.42 + st.gr * .0072, V: VOICES[cfg.body] || VOICES[0], eng: {}, shift: null, gasK: 0, brakeK: 0, m0: 850 + st.ma * 9, tough: (1.35 - st.ma * .006) * pk.tough * .75 /* every car lasts a third longer than its hits alone would let it */ };
   Object.assign(c, { x: 0, y: 0, z: 0, q: yaw(0), h: 0, vx: 0, vy: 0, vz: 0, steer: 0, air: 0, drifting: false, nitro: false, tank: .4, hp: 100, out: 0, cool: 6, item: null, offer: null, finish: 0, prog: 0, s: 0, draft: 0, stuck: 0, flip: 0,
     susp: [0, 0, 0, 0], slip: 0, off: false, ai: { lat: 0, t: 0, wob: 0, skill: .94 + rnd() * .06, use: 2 }, net: null, vis: { x: 0, y: 0, z: 0, q: yaw(0) } });
   for (const k of TIMERS) c[k] = 0; return c;

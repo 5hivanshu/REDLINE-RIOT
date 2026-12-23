@@ -1,7 +1,7 @@
 import { coarse, ios, lite } from './tier.js';
 import { createDrama, calm, setCalm } from './drama.js';
 import { createDirector } from './director.js';
-import { applyHud, fitHud, moveParts } from './touch.js';
+import { applyHud, fine, fitHud, follow, moveParts } from './touch.js';
 import { LOCK, profileOf, stageTime } from './riotProfiles.js';
 import { LASTS, createAbilityHud } from './abilityHud.js';
 import { brighten, makePilot, makeTuner, evenRate, screenRate, usual } from './fit.js'; import { icon } from './icons.js';
@@ -335,12 +335,12 @@ function pause() { if (state !== 'race' || menus.open || !$('#results').hidden |
 function resume() { paused = false; clearInput(); prev = performance.now(); au.hold('pause', false); }
 const restart = () => { if (!net.role && grid) start(grid, world.id, true); };
 for (const b of document.querySelectorAll('#touch button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); au.unlock(); try { b.setPointerCapture(e.pointerId); } catch {} keys.add(k); b.classList.add('on'); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { keys.delete(k); b.classList.remove('on'); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
-// Steering wheel: it turns by as much as the thumb goes round it, up to TURN degrees each way (a thumb can't comfortably go further), and springs back when let go.
+// Steering wheel: slide the thumb left or right from wherever it came down, and the wheel turns with it, up to TURN degrees each way. It springs back when let go.
 const TURN = 62, wheel = $('#wheel'); let turn = 0, grab = null;
 const setTurn = d => { turn = cl(d, -TURN, TURN); wheel.firstElementChild.style.transform = `rotate(${turn}deg)`; }, letGo = () => { grab = null; wheel.classList.remove('on'); setTurn(0); };
 const around = e => { const r = wheel.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return Math.hypot(x, y) < r.width * .1 ? null : Math.atan2(y, x) * 180 / Math.PI; };
-wheel.addEventListener('pointerdown', e => { e.preventDefault(); if (grab) return; au.unlock(); try { wheel.setPointerCapture(e.pointerId); } catch {} grab = { id: e.pointerId, a: around(e) }; wheel.classList.add('on'); });
-wheel.addEventListener('pointermove', e => { if (e.pointerId !== grab?.id) return; const a = around(e); if (a !== null && grab.a !== null) setTurn(turn + ((a - grab.a + 540) % 360 - 180) * opts.hud.sens); grab.a = a; });
+wheel.addEventListener('pointerdown', e => { e.preventDefault(); if (grab) return; au.unlock(); try { wheel.setPointerCapture(e.pointerId); } catch {} grab = { id: e.pointerId, x: e.clientX }; wheel.classList.add('on'); });
+wheel.addEventListener('pointermove', e => { if (e.pointerId !== grab?.id) return; const reach = Math.max(62, wheel.offsetWidth * .42) / opts.hud.sens; /* the wheel shrinks on a low screen, a thumb does not */ grab.x = follow(grab.x, e.clientX, reach); setTurn((e.clientX - grab.x) / reach * TURN); });
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, e => { if (e.pointerId === grab?.id) letGo(); }); wheel.addEventListener('contextmenu', e => e.preventDefault());
 $('#item').addEventListener('pointerdown', e => { e.preventDefault(); if (race) race.use(mine); }); $('#sig').addEventListener('pointerdown', e => { e.preventDefault(); if (race) race.ability(mine); }); $('#slam').addEventListener('pointerdown', e => { e.preventDefault(); if (race) slam(); });
 const riot = () => { if (race && !race.riot.activate(mine) && race.live && !mine.out && !(mine.riot > 0)) pop(mine.riotCd > 0 ? 'Riot Mode is cooling' : 'Riot meter not full yet'); }; $('#riot').addEventListener('pointerdown', e => { e.preventDefault(); riot(); });
@@ -349,7 +349,7 @@ const slam = () => { if (!race.slam(mine) && race.live && !mine.slamCd) pop(mine
 const watching = () => !!mine?.gone && !!race && !race.mode?.S.over && !combat.playing && $('#results').hidden && clock - goneAt > 2.4; let film2 = false;
 function look(d) { if (!d) { film2 = !film2; snapCam = true; return; } const l = race.cars.filter(c => !c.gone); if (!l.length) return; const i = l.indexOf(focus); focus = l[(i + d + l.length) % l.length]; snapCam = true; } let snapCam = false;
 for (const b of document.querySelectorAll('#watch button')) b.addEventListener('click', () => { if (watching()) { au.sfx('click'); look(+b.dataset.w); } });
-const input = () => mine?.gone || race?.mode?.S.over ? { steer: 0, gas: 0, brake: 1, drift: false, nitro: false } : ({ steer: cl(keys.has('right') - keys.has('left') + turn / TURN, -1, 1), gas: keys.has('gas') || coarse && !keys.has('brake') && (keys.has('nitro') || keys.has('drift')) ? 1 : 0 /* one thumb works the pedals, so Nitro and Drift keep the gas down */, brake: keys.has('brake') ? 1 : 0, drift: keys.has('drift'), nitro: keys.has('nitro') || easy.nitro });
+const input = () => mine?.gone || race?.mode?.S.over ? { steer: 0, gas: 0, brake: 1, drift: false, nitro: false } : ({ steer: cl(keys.has('right') - keys.has('left') + fine(turn / TURN), -1, 1), gas: keys.has('gas') || coarse && !keys.has('brake') && (keys.has('nitro') || keys.has('drift')) ? 1 : 0 /* one thumb works the pedals, so Nitro and Drift keep the gas down */, brake: keys.has('brake') ? 1 : 0, drift: keys.has('drift'), nitro: keys.has('nitro') || easy.nitro });
 /** Simple controls on a phone: nitro on the straights when the tank is full, skills when somebody is near. */
 const easy = { nitro: false, t: 0, on: () => coarse && opts.hud.easy }; function assist(dt) { if (!easy.on() || !race.live || mine.out || mine.finish || mine.gone) { easy.nitro = false; return; } easy.nitro = keys.has('gas') && Math.abs(turn / TURN) < .35 && mine.tank > (easy.nitro ? .06 : .7); if ((easy.t -= dt) > 0) return; easy.t = .7; if (!mine.offer && !mine.item && race.prey(mine, 24) && !(mine.cool > 0)) race.ability(mine); }
 /** Who chooses and uses skills. Not set: phones with simple controls let the game do it, everyone else does it themselves. */
