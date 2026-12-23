@@ -23,6 +23,9 @@ test('the two reach different machines: they call again until they meet', async 
 test('a line that dies without a word is noticed and replaced', async () => {
   const w = word(), a = line(w, 'a'), b = line(w, 'b'); await until(() => a.c.open && b.c.open, 'open'); const l = [...lines.values()][0]; l.a.pause(); l.a.send = () => {}; l.b.pause(); l.b.send = () => {}; a.c.send({ n: 1 }); b.c.send({ n: 2 }); await until(() => b.got.length && a.got.length, 'through again', 3000); assert.deepEqual([a.got, b.got], [[{ n: 2 }], [{ n: 1 }]]); assert.ok(!a.shut && !b.shut); a.c.close(); await until(() => b.shut, 'end');
 });
+test('a message that got lost while the other one was calling again does not break the order', async () => {
+  const w = word(), a = line(w, 'a'), b = line(w, 'b'); await until(() => a.c.open && b.c.open, 'open'); const l = [...lines.values()][0], send = l.b.send; l.b.send = d => { if (!String(d).startsWith('[1,')) send.call(l.b, d); }; for (let n = 1; n < 6; n++) a.c.send({ n }); await wait(40); assert.equal(b.got.length, 0, 'waits for the first'); l.b.terminate(); await until(() => b.got.length === 5, 'all', 3000); assert.deepEqual(b.got.map(m => m.n), [1, 2, 3, 4, 5]); a.c.close(); await until(() => b.shut, 'end');
+});
 test('nobody there, another website, a made-up word: no line', async () => {
   const a = line(word(), 'a'); await until(() => a.shut, 'gives up', 4000); assert.ok(!a.c.open);
   for (const [u, origin] of [[`${url}?c=${word()}&s=a`, 'https://other.example'], [`${url}?c=short&s=a`, `http://${at}`], [`${url}?c=${word()}&s=c`, `http://${at}`]]) await new Promise((ok, no) => { const s = new WebSocket(u, { origin }); s.on('open', () => no(Error('let in'))); s.on('error', ok); });

@@ -2,7 +2,7 @@
 import { WebSocketServer } from 'ws';
 const WORD = /^[a-z0-9]{20,40}$/, ALONE = 12000, BURST = 400; // ms somebody may wait for the other one; messages per second
 export function pairs(server, path) {
-  const lines = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
+  const me = Math.random().toString(36).slice(2, 8), born = Date.now(), lines = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
   server.on('upgrade', (req, sock, head) => {
     sock.on('error', () => sock.destroy()); // one broken line must not take the others with it
     let u; try { u = new URL(req.url, 'http://x'); } catch { return sock.destroy(); } if (path && u.pathname !== path) return; // the development server has other sockets of its own
@@ -14,7 +14,7 @@ export function pairs(server, path) {
     const l = lines.get(word) || {}, other = () => l[side === 'a' ? 'b' : 'a'], old = l[side]; lines.set(word, l); l[side] = ws; old?.close(4003); let n = 0, at = Date.now(); const t = setTimeout(() => other() || ws.close(4001), ALONE);
     ws.on('message', (d, bin) => { const now = Date.now(); if (now - at > 1000) { at = now; n = 0; } if (++n > BURST) return ws.close(4008); const o = other(); if (o?.readyState === 1) o.send(d, { binary: bin }); });
     ws.on('close', () => { clearTimeout(t); if (l[side] !== ws) return; delete l[side]; if (other()) other().close(4002); else if (lines.get(word) === l) lines.delete(word); }); ws.on('error', () => ws.terminate());
-    if (other()?.readyState === 1) for (const o of [ws, other()]) o.send('!');
+    if (other()?.readyState === 1) for (const o of [ws, other()]) o.send(`!${me} ${Math.round((Date.now() - born) / 1000)}`); // which machine, and how long it has been up
   }
   return lines;
 }
