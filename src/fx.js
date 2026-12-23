@@ -54,7 +54,7 @@ export function makePost(renderer, scene, camera, quality) {
         vec2 d=U-.5; float l=length(d*vec2(uAsp,1.)),j=r(U); vec4 px=texture2D(tDiffuse,U); vec3 c=px.rgb;
         #if LITE
         { vec2 o=.5/uRes; vec3 m=c/(1.+L(c)),A=T(U-o),B=T(U+vec2(o.x,-o.y)),C=T(U+vec2(-o.x,o.y)),E=T(U+o); float la=L(A),lb=L(B),lc=L(C),le=L(E),lm=L(m),lo=min(lm,min(min(la,lb),min(lc,le))),hi=max(lm,max(max(la,lb),max(lc,le))),ed=smoothstep(.05,.16,hi-lo);
-          vec3 s=clamp(m+(m*4.-A-B-C-E)*.3,min(m,min(min(A,B),min(C,E))),max(m,max(max(A,B),max(C,E)))); if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; s=mix(s,.5*(T(U-g/6.)+T(U+g/6.)),ed); } c=s/max(.02,1.-L(s)); }
+          vec3 s=clamp(m+(m*4.-A-B-C-E)*.3,min(m,min(min(A,B),min(C,E))),max(m,max(max(A,B),max(C,E)))); if(ed>0.){ vec2 g=vec2(lc+le-la-lb,la+lc-lb-le); g=clamp(g/(min(abs(g.x),abs(g.y))+max((la+lb+lc+le)*.03,.008)),-6.,6.)/uRes; vec3 n=.5*(T(U-g/6.)+T(U+g/6.)),w=n*.5+.25*(T(U-g*.5)+T(U+g*.5)); float lw=L(w); if(lw<lo||lw>hi) w=n; s=mix(s,w,ed); } c=s/max(.02,1.-L(s)); }
         #else
         { vec2 e=.8/uRes; vec3 a=texture2D(tDiffuse,U+vec2(e.x,0.)).rgb,b=texture2D(tDiffuse,U-vec2(e.x,0.)).rgb,s=texture2D(tDiffuse,U+vec2(0.,e.y)).rgb,t=texture2D(tDiffuse,U-vec2(0.,e.y)).rgb; 
           // Smooth jagged edges (bright trim against dark road is what multisampling misses), sharpen everything else.

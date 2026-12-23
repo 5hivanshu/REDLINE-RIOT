@@ -240,7 +240,7 @@ export class Race {
     c.loc = T.locate(c.x, c.z, c.loc.i, c.y); if (abs(T.wrap(c.loc.s - c.s)) > 40) c.loc = T.locate(c.x, c.z); const ds = T.wrap(c.loc.s - c.s); c.prog += ds; c.s = c.loc.s;
     if (was > .5 && !c.air) { this.emit('land', c, { t: was }); if (was > .7 && abs(angDiff(atan2(c.vx, c.vz), c.h)) < .7) this.riot.gain(c, RIOT.air, 'air'); } c.air0 = c.air;
     if (!this.live || c.out) return;
-    const up = 1 - 2 * (c.q.x ** 2 + c.q.z ** 2); c.flip = up < .35 && c.air < 9 ? c.flip + H : 0; if (c.bot || c.finish) c.stuck = speed(c) < 3 ? c.stuck + H : 0;
+    const up = 1 - 2 * (c.q.x ** 2 + c.q.z ** 2); c.flip = up < .35 && c.air < 9 ? c.flip + H : 0; if (c.bot || c.finish) c.stuck = speed(c) < 3 ? c.stuck + H : 0; if (c.bot && this.live && !c.finish) { if (!c.camp || hypot(c.x - c.camp.x, c.z - c.camp.z) > 6) c.camp = { x: c.x, z: c.z, t: this.t }; else if (this.t - c.camp.t > 9) { c.stuck = 3; c.camp = null; } } // rocking to and fro on one spot is stuck too
     const why = c.flip > 1.3 ? 'flipped' : c.stuck > 2.4 ? 'stuck' : abs(c.loc.lat) > T.wall + .4 ? 'outside' : c.y < c.loc.y - 4 || T.gap && c.s > T.gap.s && c.s < T.gap.end && c.y < c.loc.cy - 1.3 ? 'below' : c.y > c.loc.y + 40 ? 'above' : ''; if (why) this.reset(c, why);
     if (!c.finish && c.prog >= this.laps * T.L) { c.finish = this.t; this.emit('finish', c); this.send({ k: 'fin', id: c.id, t: this.t }); }
     let dft = false; const v = speed(c); if (v > 25 && !T.open) for (const o of this.cars) if (o !== c && !o.out) { const g = o.prog - c.prog; if (g > 4 && g < 26 * c.mod.draft && abs(o.loc.lat - c.loc.lat) < 2.2 * c.mod.draft) dft = true; } c.draft = cl(c.draft + (dft ? H : -H * 2), 0, 1); if (dft) c.tank = min(1, c.tank + H * .07 * c.mod.draft ** 2);

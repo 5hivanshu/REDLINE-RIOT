@@ -9,9 +9,19 @@ export function cleanHud(h) {
 }
 /** Keep a part inside the screen: how far it may still be moved from where it is. */
 export const keepIn = (r, dx, dy, w, h) => [Math.min(Math.max(dx, 4 - r.left), w - 4 - r.right), Math.min(Math.max(dy, 4 - r.top), h - 4 - r.bottom)];
+/** Do two boxes { left, top, right, bottom } cover each other? A hair's breadth does not count. */
+export const covers = (a, b, gap = 1) => a.left < b.right - gap && b.left < a.right - gap && a.top < b.bottom - gap && b.top < a.bottom - gap;
+/** The largest size up to `want` at which nothing in `boxes(size)` covers anything it must not. boxes gives [part, box, group]: parts of one group belong together. */
+export function largest(want, boxes, least = .6) { for (let s = want; s > least; s -= .05) { const l = boxes(s); if (!l.some(([, a, g], i) => l.some(([, b, q], j) => j > i && g !== q && covers(a, b)))) return Math.round(s * 100) / 100; } return least; }
+const TOUCHY = [['#wheel', 1], ['[data-k=gas]', 2], ['[data-k=brake]', 2], ['[data-k=nitro]', 2], ['[data-k=drift]', 2], ['#riot', 3], ['#skills', 4], ['#dash .dial, #dash svg', 5], ['#map', 5], ['#pz', 6], ['#mode', 7]];
+/** Thumb controls never lie on each other or on a display, whatever size was chosen and however small the screen. */
+export function fitHud(h) {
+  const s = $('#hud').style; if (!document.body.classList.contains('coarse') || $('#hud').hidden) return h.size; const seen = TOUCHY.map(([q, g]) => [q, $('#hud ' + q.split(', ').join(', #hud ')), g]).filter(([, e]) => e && !e.hidden);
+  const size = largest(h.size, k => { s.setProperty('--ts', k); return seen.map(([q, e, g]) => [q, e.getBoundingClientRect(), g]).filter(([, r]) => r.width > 1); }); s.setProperty('--ts', size); return size;
+}
 export function applyHud(h) {
   const s = $('#hud').style, c = document.body.classList; for (const [k, v] of [['--ts', h.size], ['--ta', h.alpha], ['--hs', h.scale], ['--ms', h.map]]) s.setProperty(k, v); c.toggle('lefty', h.left); c.toggle('compact', h.compact);
-  for (const [k, q] of Object.entries(PARTS)) { const p = h.at[k]; $(q).style.translate = p ? `${p[0] * 100}vw ${p[1] * 100}vh` : ''; }
+  for (const [k, q] of Object.entries(PARTS)) { const p = h.at[k]; $(q).style.translate = p ? `${p[0] * 100}vw ${p[1] * 100}vh` : ''; } fitHud(h);
 }
 /** Drag the controls to where the thumbs are. done() is called when the player has finished. */
 export function moveParts(h, done) {

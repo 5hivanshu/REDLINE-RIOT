@@ -1,0 +1,16 @@
+// Plays whole matches of every mode with bots and checks after every tenth of a second that nothing impossible happened. usage: node tools/soak.mjs [matches per mode] [seed]
+import { Race, newCar, init } from '../src/race.js'; import { makeTrack } from '../src/track.js'; import { ARENAS } from '../src/arenas.js'; import { FIELDS, makeField } from '../src/fields.js'; import { MODES } from '../src/modes/index.js'; import { MODIFIERS } from '../src/modes/modifiers.js';
+await init(); const [n = 3, seed = 1] = process.argv.slice(2).map(Number); let s = seed * 7919 % 2147483647; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647;
+const bad = new Map(), T = { track: ARENAS.map(a => makeTrack(a)), field: FIELDS.map(makeField) }; let total = 0, longest = {};
+for (const m of MODES) for (let k = 0; k < n; k++) {
+  const t = T[m.on][k % T[m.on].length], N = Math.max(m.min, 2) + k % (m.max - Math.max(m.min, 2) + 1), said = (c, w) => { const key = `${m.id}: ${w}`; if (!bad.has(key)) bad.set(key, `match ${k}, ${N} cars, ${t.def.id}, t=${r.t.toFixed(1)}, car ${c?.id}`); }; let over = 0, wins = 0;
+  const cars = Array.from({ length: N }, (_, i) => newCar(i, { body: (i * 7 + k * 5 + 3) % 36 }, i, true, true)), still = new Map();
+  const r = new Race(t, cars, { mode: m.id === 'classic' ? null : { id: m.id, opt: { turn: k } }, laps: 2, props: t.props, emit(e, c, d) { if (e === 'mode' && d.k === 'end') wins++; if (/^(skill|slam|riot)$/.test(e) && c && (c.gone || c.out > 0)) said(c, `${e} while out`); } });
+  if (Object.values(cars).some((a, i) => cars.some((b, j) => j > i && Math.hypot(a.x - b.x, a.z - b.z) < 2.2))) said(null, 'spawned inside each other'); r.live = true; const end = () => r.mode?.S.over || cars.every(c => c.finish); // lap races end with the last car home
+  while (r.t < 420 && !end()) { r.tick(1 / 60); if (++over % 6) continue; for (const c of cars) {
+    if (![c.x, c.y, c.z, c.vx, c.vy, c.vz, c.h, c.hp, c.energy, c.riot, c.tank].every(Number.isFinite)) said(c, 'not a number'); if (c.energy < 0 || c.energy > 100) said(c, `energy ${c.energy}`); if (c.riot > 8.01) said(c, 'Riot Mode longer than 8 s'); if (c.hp > 100.01 || c.hp < 0 && !(c.out > 0) && !c.gone) said(c, `health ${c.hp.toFixed(0)} while driving`); if (c.tank < -.01 || c.tank > 1.01) said(c, `nitro ${c.tank}`);
+    if (c.y < c.loc.y - 6 && !(c.out > 0) && !c.gone && !t.gap) said(c, 'fell through the ground'); const up = 1 - 2 * (c.vis.q.x ** 2 + c.vis.q.z ** 2); if (up < .1 && !(c.out > 0) && !c.gone && !(c.air > .1)) { c.rolled = (c.rolled || 0) + .1; if (c.rolled > 5) said(c, 'on its roof for 5 s'); } else c.rolled = 0;
+    const q = still.get(c) || { x: c.x, z: c.z, t: r.t }; if (c.gone || c.finish || c.out > 0 || Math.hypot(c.x - q.x, c.z - q.z) > 6) Object.assign(q, { x: c.x, z: c.z, t: r.t }); still.set(c, q); if (r.t - q.t > 14) said(c, 'did not move for 14 s'); } }
+  total += r.t; longest[m.id] = Math.round(Math.max(longest[m.id] || 0, r.t)); if (!end()) said(null, 'never ended'); if (wins > 1) said(null, 'ended more than once'); r.free();
+}
+console.log(`${Math.round(total / 60)} minutes of play, longest match in seconds:`, JSON.stringify(longest)); for (const [k, v] of bad) console.log('PROBLEM', k, '|', v); process.exitCode = bad.size ? 1 : 0;

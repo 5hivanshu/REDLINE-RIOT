@@ -18,3 +18,7 @@ test('a saved screen layout can never push a control out of reach', async () => 
   const h = cleanHud({ size: 99, alpha: 0, sens: NaN, left: 1, at: { wheel: [5, -5], riot: ['x', 1], nope: [0, 0] } }); assert.equal(h.size, 1.3); assert.equal(h.alpha, .3); assert.equal(h.sens, 1); assert.equal(h.left, false); assert.deepEqual(h.at, { wheel: [.8, -.8] });
   assert.deepEqual(keepIn({ left: 20, right: 120, top: 200, bottom: 300 }, -500, 500, 667, 375), [-16, 71]); assert.deepEqual(cleanSettings({ hud: { size: 1.2 } }).hud.size, 1.2);
 });
+test('thumb controls shrink until nothing covers anything, and no further than needed', async () => {
+  const { covers, largest } = await import('../src/touch.js'), box = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b }); assert.equal(covers(box(0, 0, 10, 10), box(10, 0, 20, 10)), false); assert.equal(covers(box(0, 0, 10, 10), box(8, 8, 20, 20)), true);
+  const boxes = s => [['wheel', box(0, 0, 100 * s, 100 * s), 1], ['riot', box(110, 0, 200, 90), 2], ['gas', box(120, 0, 180, 50), 2]]; assert.equal(largest(1.3, boxes), 1.1); assert.equal(largest(1, boxes), 1); assert.equal(largest(1.3, () => [['a', box(0, 0, 9, 9), 1], ['b', box(0, 0, 9, 9), 2]]), .6);
+});

@@ -1,7 +1,7 @@
 import { coarse, ios, lite } from './tier.js';
 import { createDrama, calm, setCalm } from './drama.js';
 import { createDirector } from './director.js';
-import { applyHud, moveParts } from './touch.js';
+import { applyHud, fitHud, moveParts } from './touch.js';
 import { stageTime } from './riotProfiles.js';
 import { brighten, makeTuner, usual } from './fit.js'; import { icon } from './icons.js';
 import { wheelArt } from './wheels.js';
@@ -42,7 +42,7 @@ document.body.classList.toggle('coarse', coarse); document.body.classList.toggle
 let asking = false; const veil = (on, t) => { if (asking) return; if (t) $('#loadt').textContent = t; $('#load').classList.toggle('off', !on); }, breathe = () => new Promise(r => setTimeout(r, 40)), stop = (h, p) => { $('#load').replaceChildren(el('b', { textContent: h }), el('p', { textContent: p })); };
 
 /** Say what is really happening now, and let it reach the screen before the heavy work starts. */
-const stage = async t => { veil(true, t); await breathe(); };
+const stage = async t => { performance.mark('stage:' + t); veil(true, t); await breathe(); };
 /** Something needed did not load. Resolves to true for another try, false to give up and go back. */
 const ask = (what, back) => new Promise(done => {
   veil(true, `${what} ${navigator.onLine ? 'The connection may be slow or dropping.' : 'You are offline.'}`); asking = true; const end = v => { asking = false; $('#loadb').hidden = true; $('#load').classList.remove('bad'); if (v) veil(true, 'Trying again'); done(v); };
@@ -67,7 +67,7 @@ const saved = [store.get('fit5', null)].find(f => f && f.q === quality && 'reach
 const auto = () => opts.gfx === 'auto', manual = () => { if (!auto()) Object.assign(fit, { eco: lite ? 2 : prof.eco, k: 1 }, lite && { reach: prof.far < .6 ? .5 : prof.far < 1 ? .75 : 1 }); }; manual();
 let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight, tune = makeTuner(fit, low);
 const view = $('#gl'); // measured, not taken from the window: Safari reports the old window size for a moment after turning the phone
-function resize() { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, prof.least, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function resize() { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, prof.least, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); fitHud(opts.hud); }
 const refresh0 = () => { refit = true; if (scrollX || scrollY) scrollTo(0, 0); }; for (const n of ['resize', 'orientationchange', 'pageshow']) addEventListener(n, refresh0); globalThis.visualViewport?.addEventListener('resize', refresh0); new ResizeObserver(refresh0).observe(view); if (ios) addEventListener('focusout', () => setTimeout(refresh0, 80)); /* the keyboard leaves the page pushed up */ resize(); const suit = () => { post.eco = fit.eco; if (lite) world.reach = fit.reach; }; suit(); fx.share = prof.part; post.glow = prof.bloom;
 let rebuild = false;
 /** Take over a new picture setting on the spot. The scenery itself is rebuilt only in the garage, never under a running race. */
@@ -85,6 +85,23 @@ let show = null, man = null, lobbyViews = [], dirty = true, camYaw = 0, fov = 60
 async function warm(v) {
   await v.done; let p; renderer.setRenderTarget(post.comp.renderTarget1); try { p = renderer.compileAsync(v.root, cam, scene); } finally { renderer.setRenderTarget(null); } await p;
 }
+/** Keep finished shaders for the whole visit. three.js throws one away with the last car that used it, and building it again is most of the wait before a race. */
+const hold = () => { for (const p of renderer.info.programs) if (!p.held && !/^\d/.test(p.cacheKey)) { /* own shaders get a new number each time, so an old one would never be found again */ p.held = true; p.usedTimes++; } };
+/** Draw everything that is still hidden once, eight dots wide: a graphics chip does its real work at the first use, and that must not be the first blast of a race. */
+function rehearse(roots) {
+  const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: lite ? 0 : 2 }), seen = []; for (const r of roots) scene.add(r); scene.traverse(o => { if (!o.visible || o.frustumCulled) { seen.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+  try { renderer.setRenderTarget(rt); renderer.render(scene, cam); } finally { renderer.setRenderTarget(null); for (const [o, v, f] of seen) { o.visible = v; o.frustumCulled = f; } for (const r of roots) r.removeFromParent(); rt.dispose(); }
+}
+/** The next race made ready while you are still in the garage: its bots are drawn early and their cars and shaders built one at a time. */
+let ahead = null, spare = null; const HOW = c => ({ lod: c !== cfg, scraps: combat.scraps, simple: c !== cfg && (lite || !quality) });
+function prepare() {
+  const n = carsFor(play, 1) - 1, key = [arena, n, quality].join(); if (net.role || building || world.id !== arena) return; if (ahead?.key !== key) { scrap(); ahead = { key, bots: fillBots([{ id: 0, cfg }], n + 1).slice(1), views: new Map() }; }
+  const mine0 = ahead, next = async () => {
+    if (ahead !== mine0 || state !== 'menu') return; const c = [cfg, ...mine0.bots.map(b => b.cfg)].find(c => !mine0.views.has(c)); if (!c) { if (mine0.all) return; mine0.all = true; const t = new fx.Trail(cfg.trail), s = tag('Rival', true); scene.add(s); s.visible = false; try { await warm({ root: scene }); hold(); if (ahead === mine0 && state === 'menu') rehearse([...mine0.views.values()].filter(Boolean).map(v => v.root)); } finally { spare?.dispose(); spare = t; s.material.map.dispose(); s.material.dispose(); s.removeFromParent(); } return; } for (const k of mine0.views.keys()) if (k !== cfg && !mine0.bots.some(b => b.cfg === k)) { mine0.views.get(k)?.dispose(); mine0.views.delete(k); }
+    mine0.views.set(c, null); try { await ready(c, c !== cfg); if (ahead !== mine0 || state !== 'menu') return mine0.views.delete(c); const v = buildCar(c, HOW(c)); mine0.views.set(c, v); await warm(v); hold(); } catch { mine0.views.delete(c); return; } mine0.t = setTimeout(next, 120); };
+  clearTimeout(mine0.t); mine0.t = setTimeout(next, 900);
+}
+function scrap() { if (!ahead) return; clearTimeout(ahead.t); for (const v of ahead.views.values()) v?.dispose(); ahead = null; }
 /** The chosen driver stands beside the car. */
 async function pose() {
   const of = cfg.driver; let m = null; if (of) { await breathe(); m = buildDriver(of); m.of = of; try { await warm({ root: m }); } catch { m.dispose(); return; } }
@@ -97,7 +114,7 @@ const refresh = () => swap ??= (async () => {
     dirty = false; const v = buildCar(cfg); try { await warm(v); } catch { v.dispose(); msg('That car didn\'t load. Check your internet, then pick it again.'); continue; }
     if (state !== 'menu') { v.dispose(); break; } show?.dispose(); show = v; scene.add(v.root); v.lights(world.night ? .8 : .25); v.headOn(world.night);
     if ((man?.of || 0) !== cfg.driver) await pose();
-  }
+  } hold(); prepare();
 })().finally(() => swap = null);
 
 let queue = Promise.resolve(), building = false, quality0 = quality; // the quality the present scenery was built for
@@ -108,7 +125,7 @@ function setArena(id) {
     for (let go = a.id; ;) try { await world.load(go); break; } catch (e) {
       note(`arena ${go}`, e); if (!await ask(`${place(go).name} didn't load.`, !!last && go !== last)) { go = arena = last; if (!venues(play.mode).some(v => v.id === last)) { play.mode = place(last).open ? 'hotPotato' : 'classic'; ui.button(); } drawArenas(); await stage('Preparing garage'); }
     }
-    fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; if (state === 'menu') { await stage('Loading vehicles'); await refresh(); } building = false; if (state !== 'load') { busy = false; veil(false); }
+    fx.reset(); film.reset(); fx.night(world.night); drawMap(); dirty = true; if (state === 'menu') { await stage('Loading vehicles'); await refresh(); } building = false; if (state !== 'load') { busy = false; veil(false); prepare(); }
   });
 }
 
@@ -141,7 +158,7 @@ function drop(v) { if (v.last) drop(v.last); v.dispose(); }
 /* ---------- race flow ---------- */
 const fillBots = (list, n) => { const names = new Set(list.map(p => p.cfg.name)); for (let id = 0; list.length < n; id++) { if (list.some(p => p.id === id)) continue; let c; do c = botCfg(); while (names.has(c.name)); names.add(c.name); list.push({ id, cfg: c, bot: true }); } return list; };
 const P = () => net.role ? net.play : play, anywhere = () => { const p = P(), l = venues(p.mode).filter(a => a.id !== arena || venues(p.mode).length < 2); return p.random ? pick(l).id : fitting(p.mode, arena); };
-function solo() { if (net.role) return net.role === 'host' && hostStart(); const n = carsFor(play, 1); if (problem(play, 1)) return ui.open(); const r = fillBots([{ id: 0, cfg }], n), me = r.shift(); r.splice(Math.min(3, r.length), 0, me); start(r, anywhere(), false, { play, match: 0, turn: turns++, series: series0() }); }
+function solo() { if (net.role) return net.role === 'host' && hostStart(); const n = carsFor(play, 1); if (problem(play, 1)) return ui.open(); const r = ahead?.bots.length === n - 1 ? [{ id: 0, cfg }, ...ahead.bots.map(b => ({ ...b }))] : fillBots([{ id: 0, cfg }], n), me = r.shift(); r.splice(Math.min(3, r.length), 0, me); start(r, anywhere(), false, { play, match: 0, turn: turns++, series: series0() }); }
 const series0 = () => modeOf(P().mode).series ? { round: 1, of: P().rounds, table: {} } : undefined;
 function hostStart(roster, a = anywhere(), series = series0()) { const r = Array.isArray(roster) ? roster : fillBots(net.players.map(p => ({ ...p })), carsFor(net.play, net.players.length)); if (problem(net.play, net.players.length)) return ui.open(); if (a !== net.arena) net.setArena(a); const m = { play: net.play, turn: turns++, series }; m.match = net.go(r, m); start(r, a, false, m); }
 /** The next race of a cup: same drivers, points carried over, next arena. Whoever left is driven by a bot. */
@@ -156,13 +173,14 @@ async function start(roster, a, again = false, m = round) {
   await stage('Preparing physics'); if (gone()) return;
   race = new Race(T, list.map((p, i) => newCar(p.id, p.cfg, i, guest ? p.id === me : p.id === me || p.bot, !!p.bot)), { emit: onEmit, send: e => net.role && net.event(e), props: T.props, ...raceOptions(round, !guest) }); mine = race.get(me); $('#tl .face')?.remove(); if (mine?.cfg.driver) $('#tl').prepend(face(mine.cfg)); tune = makeTuner(fit, low); if (auto() && brighten(fit)) { suit(); refit = true; } frames = 0; acc = []; if (!mine) { busy = false; veil(false); return toMenu(); } wheel.firstElementChild.innerHTML = wheelArt(mine.cfg.body);
   await stage('Preparing opponents'); if (gone()) return;
-  for (const c of race.cars) { const v = buildCar(c.cfg, { lod: c !== mine, scraps: combat.scraps, simple: c !== mine && (lite || !quality) }); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
-  await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; combat.start(race, mine, views); modeFx.start(race, mine); await stage('Compiling shaders'); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
-  try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); if (gone()) return;
+  const built = ahead?.key.startsWith(world.id + ',') && !again ? new Map([...ahead.views].filter(e => e[1]).map(([c, v]) => [(c === cfg) + JSON.stringify(sanitize(c)), v])) : new Map();
+  for (const c of race.cars) { const k = (c === mine) + JSON.stringify(c.cfg), v = built.get(k) || buildCar(c.cfg, { lod: c !== mine, scraps: combat.scraps, simple: c !== mine && (lite || !quality) }); if (built.delete(k)) for (const [q, w] of ahead.views) if (w === v) ahead.views.delete(q); scene.add(v.root); views.set(c.id, v); v.headOn(world.night); v.lights(world.night ? .75 : .15); trails.set(c.id, new fx.Trail(c.cfg.trail)); if (c !== mine) { const t = tag(c.cfg.name, c.bot); tags.set(c.id, t); scene.add(t); } }
+  scrap(); await Promise.all([...views.values()].map(v => v.done)); if (gone()) return; combat.start(race, mine, views); modeFx.start(race, mine); await stage('Compiling shaders'); if (gone()) return; race.tick(1 / 60); draw(0); // settle on the wheels, then build every shader before the lights go out
+  try { renderer.setRenderTarget(post.comp.renderTarget1); await renderer.compileAsync(scene, cam); } catch { /* shaders then compile on first use */ } renderer.setRenderTarget(null); hold(); if (gone()) return;
   if (net.role) { veil(true, 'Ready. Waiting for your friends to load'); net.ready(); } else { veil(true, 'Ready to race'); go(); }
 }
 function go(late = 0) {
-  if (!race || state !== 'load') return; state = 'race'; document.body.classList.toggle('noriot', !race.rules.riot); document.body.classList.toggle('arena', !!world.track.open); busy = false; requestAnimationFrame(() => requestAnimationFrame(() => veil(false))); /* the first frames are slow, keep them behind the loading screen */ pre = quick ? 3.4 : Math.max(.05, 9.2 - late); race.t = Math.max(0, late - 9.2); lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; clearInput(); prev = performance.now(); $('#hud').hidden = false; $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing'); if (!quick) { document.body.classList.add('cine'); big(place(world.id).name, 2600); const d = modeOf(round.play.mode), seen = store.get('seen', []); if (d.id !== 'classic' && !seen.includes(d.id)) { ui.tip(d); store.set('seen', [...seen, d.id]); } } au.duck(.2); au.station(world.night); drawSkills();
+  if (!race || state !== 'load') return; state = 'race'; document.body.classList.toggle('noriot', !race.rules.riot); document.body.classList.toggle('arena', !!world.track.open); busy = false; requestAnimationFrame(() => requestAnimationFrame(() => { veil(false); performance.mark('stage:shown'); })); /* the first frames are slow, keep them behind the loading screen */ pre = quick ? 3.4 : Math.max(.05, 9.2 - late); race.t = Math.max(0, late - 9.2); lastPos = 0; shownN = 9; resultsAt = 0; camYaw = mine.h; clearInput(); prev = performance.now(); $('#hud').hidden = false; fitHud(opts.hud); $('#keys').classList.remove('off'); $('#pops').replaceChildren(); flow.reset(); wonT = 0; archAt = null; jumped = front = 0; world.bay?.reset(); document.body.classList.add('racing'); if (!quick) { document.body.classList.add('cine'); big(place(world.id).name, 2600); const d = modeOf(round.play.mode), seen = store.get('seen', []); if (d.id !== 'classic' && !seen.includes(d.id)) { ui.tip(d); store.set('seen', [...seen, d.id]); } } au.duck(.2); au.station(world.night); drawSkills();
 }
 function toMenu() { menus.close(); world.bay?.reset(); start.n = (start.n || 0) + 1; clearRace(); state = 'menu'; waiting = false; dirty = true; busy = building; if (!building) { veil(false); if (rebuild) setArena(arena); } world.lights(0); $('#menu').hidden = false; $('#hud').hidden = $('#results').hidden = true; document.body.classList.remove('racing', 'cine'); drawLobby(net.role ? net.players : []); $('#big').className = ''; }
 function quit() { if (net.role) { net.leave(); $('#ping').textContent = ''; } toMenu(); msg(''); }
