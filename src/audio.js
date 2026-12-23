@@ -77,9 +77,10 @@ let blip; export function rev(i) {
   }, 25);
 }
 const env = (g, t, a, d, v) => { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); };
-function tone(type, f0, f1, d, v, t = ac.currentTime, to = fxM) { const g = G(0, to), o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, t, .004, d, v); o.connect(g); o.start(t); o.stop(t + d + .1); }
-function hiss(type, f, d, v, t = ac.currentTime, to = fxM) { const g = G(0, to), s = ac.createBufferSource(); s.buffer = noise; env(g, t, .002, d, v); s.connect(F(type, f, 1, g)); s.start(t, Math.random()); s.stop(t + d + .1); }
-function sweep(type, f0, f1, q, a, d, v, t = ac.currentTime, to = fxW) { const g = G(0, to), f = F(type, f0, q, g), s = ac.createBufferSource(); s.buffer = noise; s.loop = true; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + a + d); env(g, t, a, d, Math.max(.0002, v)); s.connect(f); s.start(t, Math.random()); s.stop(t + a + d + .1); }
+let going = 0; const once = (s, end) => { going++; s.onended = () => { going--; }; s.stop(end); };
+function tone(type, f0, f1, d, v, t = ac.currentTime, to = fxM) { const g = G(0, to), o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, t, .004, d, v); o.connect(g); o.start(t); once(o, t + d + .1); }
+function hiss(type, f, d, v, t = ac.currentTime, to = fxM) { const g = G(0, to), s = ac.createBufferSource(); s.buffer = noise; env(g, t, .002, d, v); s.connect(F(type, f, 1, g)); s.start(t, Math.random()); once(s, t + d + .1); }
+function sweep(type, f0, f1, q, a, d, v, t = ac.currentTime, to = fxW) { const g = G(0, to), f = F(type, f0, q, g), s = ac.createBufferSource(); s.buffer = noise; s.loop = true; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + a + d); env(g, t, a, d, Math.max(.0002, v)); s.connect(f); s.start(t, Math.random()); once(s, t + a + d + .1); }
 /** Exhaust backfire: a dry crack with some pipe behind it. */
 /** Building blocks for combatAudio.js; null until sound is allowed or while it is off. */
 export const kit = () => ac && on ? { ac, G, O, F, N, tone, hiss, sweep, fxW, fxM } : null;
@@ -144,4 +145,6 @@ export function say(text) { if (!on || held.size || !(vol.all * vol.voice) || !a
 let level = .3; export const duck = v => { level = v; music?.gain.setTargetAtTime(v, ac.currentTime, .3); };
 /** Each car has its own horn: another chord, another key. */
 export function horn(i) { if (!ac) return; const f = 220 * 2 ** ((i * 7 % 17) / 12), c = [[1, 1.26, 1.5], [1, 1.5], [1, 1.19, 1.41], [1, 1.335, 2]][i % 4]; for (const k of c) for (const at of i % 3 ? [0] : [0, .2]) tone(i % 5 === 4 ? 'square' : 'sawtooth', f * k, f * k, i % 3 ? .4 : .13, .1, ac.currentTime + at, fxW); }
+/** Sounds that are playing now, engines included. */
+export const count = () => live.size + going;
 export const debug = () => ({ ac, out, live });

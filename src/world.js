@@ -84,11 +84,12 @@ const land = {
   bay: { f(x, z, d, y) { return y - .4; } },
 };
 
+const air = { k: 1 };
 const eyeAt = new THREE.Vector3(1e9, 0, 0), eyeTo = new THREE.Vector3(), look = new THREE.Vector3(), uReach = { value: 1 };
 const shX = new THREE.Vector3(), shY = new THREE.Vector3();
 export function createWorld(scene, renderer, quality) {
   uN.value = bakeNoise(); let G = null, bay = null, arches = [], anim = [], T, lamps = [], cells = [], pools = [], reach = 1, dyn = {}, L = null, cube = null, sky = null, pmrem = null, carRt = null, current = '';
-  const slim = lite ? '.lod' : ''; const D = new THREE.Object3D(), col = new THREE.Color(), spread = [.35, .75, 1]; let dens = spread[quality], farK = 1;
+  const slim = lite ? '.lod' : ''; const D = new THREE.Object3D(), col = new THREE.Color(), spread = [.35, .75, 1]; let dens = spread[quality], farK = 1, farP = 1;
   scene.fog = new THREE.FogExp2('#fff', .001); const hemi = new THREE.HemisphereLight('#fff', '#fff', 1), sun = new THREE.DirectionalLight('#fff', 1); sun.castShadow = quality > 0; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); const sc = sun.shadow.camera, SB = lite ? 36 : 62; sc.left = sc.bottom = -SB; sc.right = sc.top = SB; sc.near = 10; sc.far = 640; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(hemi, sun, sun.target);
   const add = (g, m, o = {}) => { const x = new THREE.Mesh(g, m); x.receiveShadow = o.rs ?? true; x.castShadow = !!o.cs; x.renderOrder = m.userData.order || 0; if (o.p) x.position.set(...o.p); if (o.r) x.rotation.set(...o.r); (o.to || G).add(x); return x; };
   const inst = (g, m, list, o = {}) => {
@@ -142,10 +143,10 @@ export function createWorld(scene, renderer, quality) {
     const [gD, gN, rD, rN, vD, vNo, aD, aN] = ts, tu = { gD: { value: gD }, gN: { value: gN }, rD: { value: rD }, rN: { value: rN }, vD: { value: vD }, vNo: { value: vNo }, tG: { value: C(L.tG) }, tR: { value: C(L.tR) }, tV: { value: C(L.tV) } };
     const ground = verge => { const m = patch(new THREE.MeshStandardMaterial({ roughness: id === 'frost' ? .75 : .95, vertexColors: verge }), {
       // Two ideas from Terrain3D (Godot): textures are shifted per patch so they never visibly repeat, and rock meets soil by height instead of a soft fade.
-      u: tu, f: `vec2 oG,oR; vec3 G=normalize(cross(dFdx(vW),dFdy(vW))); G*=sign(G.y+1e-5); vec2 p=vW.xz; float n1=fbm(p*.045),n2=fbm(p*.5); float dd=length(vW-cameraPosition),fa=smoothstep(30.,190.,dd);
-        vec3 a=mix(patchy(gD,p*.16,n1,oG),texture2D(gD,p.yx*.029).rgb,.35+.5*fa)*tG*(.72+n1*.7); vec2 rq=abs(G.x)>abs(G.z)?vW.zy:vW.xy; vec3 r=mix(patchy(rD,rq*.075,n1,oR),texture2D(rD,rq*.017).rgb,.35+.5*fa)*tR*(.7+n1*.6);
-        ${verge ? `vec3 ve=mix(patchy(vD,p*.21,n1,oG),texture2D(vD,p.yx*.05).rgb,.4)*tV*(.7+n1*.7); float k=0.; vec3 g=mix(ve,vec3(.3,.31,.32)*(.7+n2*.6),vColor.r); diffuseColor.rgb=g${id === 'coast' ? '*1.6' : ''};` : `float up=G.y+(n2-.5)*.22; float k=1.-smoothstep(${id === 'frost' ? '.62,.82' : id === 'canyon' ? '.76,.92' : '.66,.84'},up); k=clamp((k*2.-1.+dot(r-a,vec3(.8)))*2.5+.5,0.,1.); vec3 g=mix(a,r,k); ${id === 'coast' ? 'g*=1.45; vec3 sa=texture2D(gD,p*.4).rgb*vec3(1.6,1.45,1.15)*.9; g=mix(sa,g,smoothstep(1.2,4.4,vW.y+n2*2.4)); g*=mix(.45,1.,smoothstep(-.8,.9,vW.y));' : id === 'canyon' ? 'g*=mix(1.,.72+.5*fbm(vec2(vW.y*.42,n1*2.)),k);' : ''} diffuseColor.rgb=g;`}`,
-      nor: `vec2 p=vW.xz; vec3 tn=${verge ? 'texture2D(vNo,p*.21+oG)' : 'texture2D(gN,p*.16+oG)'}.xyz*2.-1.; ${verge ? 'nw=normalize(nw+vec3(tn.x,0.,-tn.y)*.7);' : 'vec2 rq=abs(nw.x)>abs(nw.z)?vW.zy:vW.xy; vec3 rn=texture2D(rN,rq*.075+oR).xyz*2.-1.; vec3 ra=abs(nw.x)>abs(nw.z)?vec3(0.,rn.y,rn.x):vec3(rn.x,rn.y,0.); nw=normalize(nw+mix(vec3(tn.x,0.,-tn.y)*.7,ra*.9,k));'}` }); m.userData.tex = verge ? [] : ts; m.userData.order = 8; return m; };
+      u: tu, f: `vec2 oG=vec2(0.),oR=vec2(0.); vec3 G=normalize(cross(dFdx(vW),dFdy(vW))); G*=sign(G.y+1e-5); vec2 p=vW.xz; float n1=fbm(p*.045),n2=fbm(p*.5); float dd=length(vW-cameraPosition),fa=smoothstep(30.,190.,dd);
+        vec3 a=mix(patchy(gD,p*.16,n1,oG),texture2D(gD,p.yx*.029).rgb,.35+.5*fa)*tG*(.72+n1*.7); vec2 rq=abs(G.x)>abs(G.z)?vW.zy:vW.xy; vec2 rx=dFdx(rq),ry=dFdy(rq); vec3 r=vec3(.2);
+        ${verge ? `vec3 ve=mix(patchy(vD,p*.21,n1,oG),texture2D(vD,p.yx*.05).rgb,.4)*tV*(.7+n1*.7); float k=0.; vec3 g=mix(ve,vec3(.3,.31,.32)*(.7+n2*.6),vColor.r); diffuseColor.rgb=g${id === 'coast' ? '*1.6' : ''};` : `float up=G.y+(n2-.5)*.22; float k=1.-smoothstep(${id === 'frost' ? '.62,.82' : id === 'canyon' ? '.76,.92' : '.66,.84'},up); if(k>.004){ r=mix(${lite ? 'textureGrad(rD,rq*.075,rx*.075,ry*.075).rgb' : 'patchy(rD,rq*.075,n1,oR)'},textureGrad(rD,rq*.017,rx*.017,ry*.017).rgb,.35+.5*fa)*tR*(.7+n1*.6); } k=clamp((k*2.-1.+dot(r-a,vec3(.8)))*2.5+.5,0.,1.); vec3 g=mix(a,r,k); ${id === 'coast' ? 'g*=1.45; vec3 sa=texture2D(gD,p*.4).rgb*vec3(1.6,1.45,1.15)*.9; g=mix(sa,g,smoothstep(1.2,4.4,vW.y+n2*2.4)); g*=mix(.45,1.,smoothstep(-.8,.9,vW.y));' : id === 'canyon' ? 'g*=mix(1.,.72+.5*fbm(vec2(vW.y*.42,n1*2.)),k);' : ''} diffuseColor.rgb=g;`}`,
+      nor: `vec2 p=vW.xz; vec3 tn=${verge ? 'texture2D(vNo,p*.21+oG)' : 'texture2D(gN,p*.16+oG)'}.xyz*2.-1.; ${verge ? 'nw=normalize(nw+vec3(tn.x,0.,-tn.y)*.7);' : 'vec2 rq=abs(nw.x)>abs(nw.z)?vW.zy:vW.xy; vec3 rn=k>.004?textureGrad(rN,rq*.075+oR,rx*.075,ry*.075).xyz*2.-1.:vec3(0.,0.,1.); vec3 ra=abs(nw.x)>abs(nw.z)?vec3(0.,rn.y,rn.x):vec3(rn.x,rn.y,0.); nw=normalize(nw+mix(vec3(tn.x,0.,-tn.y)*.7,ra*.9,k));'}` }); m.userData.tex = verge ? [] : ts; m.userData.order = 8; return m; };
     if (!town) add(tg, ground(false), { cs: quality > 1 }); else { const m = ground(false); add(tg, m); }
     { // corridor: verge on both sides, dropping away under the edge
       const m = ground(true), c = (q, i) => q.setRGB(bridge(i) ? 1 : 0, 0, 0); for (const s of [1, -1]) { const pr = [[s * (HALF - .2), -.02], [s * WALL, -.02], [s * (WALL + 7), -.25], [s * (WALL + 11), -2.6]]; add(sweep(s > 0 ? pr : pr.reverse(), { color: c, smooth: true, skip: bridge }), m); const br = [[s * (HALF - .2), -.02], [s * (WALL + 1), -.02], [s * (WALL + 1), -1.6], [0, -2.6]]; if (id === 'coast') add(sweep(s > 0 ? br : br.reverse(), { color: c, skip: i => !bridge(i) }), m, { cs: true }); }
@@ -384,9 +385,10 @@ export function createWorld(scene, renderer, quality) {
     /** Phones that still can't keep up see 3D trees and grass less far, and drop the moving shadows (1 = everything). */
     set reach(v) { reach = uReach.value = v; eyeAt.x = 1e9; sun.shadow.intensity = v < .7 ? 0 : 1; },
     load, update, sun, indoors,
+    /** Automatic picture, first two savings: scenery ends sooner, then less weather in the air. */ trim(n) { farK = farP * (n >= 1 ? .7 : 1); air.k = n >= 2 ? .5 : 1; },
     /** Change the picture without a page reload. Shadows and distance apply at once; the amount of scenery with the next arena build (returns true when one is needed). */
     detail(p) {
-      sun.castShadow = p.q > 0; if (!lite && sun.shadow.mapSize.x !== p.sh) { sun.shadow.mapSize.setScalar(p.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } farK = p.far; const other = p.q !== quality; quality = p.q; dens = spread[quality]; return other;
+      sun.castShadow = p.q > 0; if (!lite && sun.shadow.mapSize.x !== p.sh) { sun.shadow.mapSize.setScalar(p.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } farP = farK = p.far; const other = p.q !== quality; quality = p.q; dens = spread[quality]; return other;
     },
     /** The next load() builds the arena again even if it is the same one. */ stale() { current = ''; }, get track() { return T; }, /** The earthquake, in San Francisco only. */ get bay() { return bay; }, get arches() { return arches; }, get id() { return current; }, get night() { return !!L?.night; }, get look() { return L; },
     lights(n) { lamps.forEach((m, i) => m.material.color.set(n === 4 ? '#2dff6a' : i < n ? '#ff2018' : '#1a0506').multiplyScalar(n === 4 || i < n ? 6 : 1)); },

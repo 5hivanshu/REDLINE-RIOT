@@ -293,7 +293,7 @@ export class Race {
   }
 
   /* ---------- bots ---------- */
-  think(c, target) { return this.track.open ? thinkField(this, c) : think(this, c, target); }
+  think(c, target) { const t = this.probe && performance.now(), r = this.track.open ? thinkField(this, c) : think(this, c, target); if (t) this.probe('ai', performance.now() - t); return r; }
 
   /* ---------- network packets ---------- */
   pack(c) { const r = (v, d = 100) => Math.round(v * d) / d; return [c.id, r(c.x), r(c.y), r(c.z), r(c.q.x, 1e3), r(c.q.y, 1e3), r(c.q.z, 1e3), r(c.q.w, 1e3), r(c.vx), r(c.vy), r(c.vz), r(c.steer), c.drifting | c.nitro << 1 | (c.out > 0) << 2 | c.off << 3, r(c.prog), r(c.hp, 1), Math.floor(c.energy), r(c.riot, 10)]; }

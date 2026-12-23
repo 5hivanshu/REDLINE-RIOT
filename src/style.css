@@ -195,3 +195,4 @@ html{color-scheme:dark}*{scrollbar-width:thin;scrollbar-color:#5a616b #0000}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 /* Faces are square, cars are wide. */
 .idc .cpic.person{width:auto;height:100%;aspect-ratio:1;max-height:104px;justify-self:center}#nav .me i.person{justify-self:center;width:42px}#slots i.person{aspect-ratio:1}
+#perf{position:fixed;left:8px;bottom:8px;z-index:60;margin:0;padding:8px 10px;background:#000c;color:#d7ffe0;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-width:min(720px,96vw);pointer-events:none}#perf[hidden]{display:none}
