@@ -1,6 +1,6 @@
 # Phase 4 report
 
-Branch `feature/phase-4-career-cinematic-evolution`. Not merged, not deployed. No new runtime dependency.
+Branch `feature/phase-4-career-cinematic-evolution`. Merged into `main` and live since 23 December 2026. No new runtime dependency.
 
 ## Summary
 
