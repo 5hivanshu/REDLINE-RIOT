@@ -302,6 +302,17 @@ export class Race {
     const [, x, y, z, qx, qy, qz, qw, vx, vy, vz, steer, f, prog, hp, en, ri] = a, l = hypot(qx, qy, qz, qw); if (l < .5 || max(abs(x), abs(y), abs(z)) > 5000 || hypot(vx, vy, vz) > 250) return;
     c.net = { x, y, z, q: { x: qx / l, y: qy / l, z: qz / l, w: qw / l }, vx, vy, vz, steer: cl(steer, -1, 1), prog, age: .04 }; c.drifting = !!(f & 1); c.nitro = !!(f & 2); const out = f & 4 ? 1 : 0; if (out && !c.out) this.emit('wreck', c); if (!out && c.out) this.emit('fixed', c); c.out = out; c.off = !!(f & 8); c.hp = cl(hp, 0, 100); this.riot.sync(c, cl(en, 0, 100), cl(ri, 0, RIOT.time));
   }
+  /** A friend is back (or somebody else runs the bots now): this car follows packets again. bot = who sits in it. */
+  release(c, bot = false) { c.local = false; c.bot = bot; c.cover = false; c.net = null; c.body.setGravityScale(0, true); }
+  /** The race as it stands, for somebody who joins late or comes back. */
+  snapshot() { return { t: this.t, cars: this.cars.map(c => [this.pack(c), c.finish, Math.round(c.tank * 100) / 100]) }; }
+  /** Take over a snapshot: your own car goes where the bot has brought it, the others follow. */
+  restore(s) {
+    if (!s || !Number.isFinite(s.t) || s.t < 0 || !Array.isArray(s.cars)) return false; this.t = s.t;
+    for (const row of s.cars.slice(0, this.cars.length)) { const a = row?.[0], c = Array.isArray(a) && a.length === 17 && a.every(Number.isFinite) && this.get(a[0]); if (!c || max(abs(a[1]), abs(a[2]), abs(a[3])) > 5000) continue; if (Number.isFinite(row[1]) && row[1] > 0 && !c.finish) c.finish = row[1]; if (!c.local) { this.unpack(a); continue; }
+      const T = this.track, l = hypot(a[4], a[5], a[6], a[7]) || 1, h = Math.atan2(2 * (a[4] * a[6] + a[7] * a[5]) / l / l, 1 - 2 * (a[4] ** 2 + a[5] ** 2) / l / l), v = min(90, hypot(a[8], a[10])), q = T.open ? null : T.locate(a[1], a[3], -1, a[2]), p = T.open ? T.pose(a[1], a[3], h, a[2]) : T.at(q.s, cl(q.lat, -T.wall + 1.5, T.wall - 1.5)); this.put(c, p, T.open ? h : p.h, v); c.prog = a[13]; c.hp = max(20, cl(a[14], 0, 100)); c.out = 0; c.energy = cl(a[15], 0, 100); c.tank = Number.isFinite(row[2]) ? cl(row[2], 0, 1) : c.tank; c.ghost = max(c.ghost, 1.8); }
+    return true;
+  }
   /** A friend disconnected: the bots take over their car. */
-  adopt(c) { if (c.gone) { c.local = c.bot = true; return; } const was = c.out > 0 || !(c.hp > 0); c.local = c.bot = true; this.riot.adopt(c); c.out = 0; c.body.setGravityScale(1, true); if (was) { c.hp = 100; if (this.mode?.back(c) ?? true) this.reset(c, 'destroyed'); else c.out = .1; } }
+  adopt(c) { c.cover = !c.bot; if (c.gone) { c.local = c.bot = true; return; } const was = c.out > 0 || !(c.hp > 0); c.local = c.bot = true; this.riot.adopt(c); c.out = 0; c.body.setGravityScale(1, true); if (was) { c.hp = 100; if (this.mode?.back(c) ?? true) this.reset(c, 'destroyed'); else c.out = .1; } }
 }

@@ -32,7 +32,7 @@
       <p class="codeline">Room <b id="rc"></b><button id="copy" type="button">Copy invite link</button></p>
       <p class="hint">Only people with this code or link can join.</p><p id="lag" role="status"></p><ol id="slots"></ol>
       <button id="rdy" type="button" aria-pressed="false">Ready</button>
-      <button id="start" class="big">Start race</button><p id="wait" hidden>Waiting for the host to start.</p>
+      <button id="start" class="big">Start race</button><p id="wait" hidden>Waiting for the host to start.</p><div class="quick"></div><p id="talk" role="log"></p>
       <button id="leave" class="ghost">Leave room</button>
     </div>
     <p id="msg" role="status"></p>
@@ -54,7 +54,7 @@
   <div id="skills"><button id="item" class="sk"><kbd>E</kbd><i></i><span>Pick up an orb</span></button><button id="sig" class="sk"><kbd>Q</kbd><i></i><span></span><u></u></button><button id="slam" class="sk"><kbd>F</kbd><i></i><span>Slam</span><u></u></button><button id="riot" class="sk" aria-label="Riot Mode"><kbd>G</kbd><i></i><span></span><u></u></button></div>
   <div id="dash"><svg viewBox="0 0 220 220" aria-hidden="true"><circle class="dk" cx="110" cy="110" r="108"/><path class="tr" d="M40 180A99 99 0 1 1 180 180"/><path class="rl" d="M40 180A99 99 0 1 1 180 180" pathLength="100"/><path id="rpm" d="M40 180A99 99 0 1 1 180 180" pathLength="100"/><path class="tk" d="M49 171A86 86 0 1 1 171 171" pathLength="100"/></svg><b id="kmh">0</b><small>km/h</small><em id="gear">1</em>
     <div class="bar nit"><u></u><span>Nitro</span></div><div class="bar hp"><u></u><span>Car</span></div><div class="bar riot" data-s="0"><u></u><span>Riot</span></div></div><div id="feed" aria-live="polite"></div>
-  <div id="ping"></div><div id="flow" hidden><span></span><b></b><i></i><u></u></div><div id="wrong" hidden>Wrong way</div><div id="pops" aria-live="polite"></div>
+  <div id="ping"></div><div id="relink" role="alert" hidden></div><div id="flow" hidden><span></span><b></b><i></i><u></u></div><div id="wrong" hidden>Wrong way</div><div id="pops" aria-live="polite"></div>
   <div id="keys"></div>
   <div id="touch">
     <div id="wheel" role="img" aria-label="Steering wheel: turn it to steer"><svg viewBox="0 0 200 200" aria-hidden="true"></svg></div>
@@ -63,7 +63,7 @@
   </div>
 </div>
 <div id="ult" hidden></div><section id="photo" aria-label="Photo mode" hidden></section><div id="big"></div><aside id="tip" hidden></aside><div id="reel"><b>Moment of the Match</b><span><button id="snap">Photo</button><button id="angle">Angle: Film</button><button id="rec" hidden>Save as video</button><button id="skip">Skip</button></span></div>
-<section id="results" hidden><h2></h2><p id="skillsum"></p><p id="votes" role="status" hidden></p><ol></ol><div id="gain" hidden></div><div id="awards" hidden></div><div id="fight"></div><button id="clip" hidden></button><div class="row"><button id="again" class="big">Race again</button><button id="other">Other mode</button><button id="room" hidden>Back to lobby</button><button id="quit">Back to garage</button></div></section>
+<section id="results" hidden><h2></h2><p id="skillsum"></p><p id="votes" role="status" hidden></p><ol></ol><div id="gain" hidden></div><div id="awards" hidden></div><div id="fight"></div><div class="quick" hidden></div><button id="clip" hidden></button><div class="row"><button id="again" class="big">Race again</button><button id="other">Other mode</button><button id="room" hidden>Back to lobby</button><button id="quit">Back to garage</button></div></section>
 <aside id="opts"><button id="snd" aria-pressed="true">Sound on</button><button id="gfx" aria-haspopup="dialog"></button><button id="crb">Credits</button></aside>
 <dialog id="pause" aria-labelledby="pzh"><h2 id="pzh">Paused</h2><p>The online race goes on while this is open.</p><button data-p="resume" class="big">Resume</button><button data-p="restart">Restart race</button><div class="row"><button data-p="controls">Controls</button><button data-p="graphics">Graphics</button><button data-p="sound">Sound</button></div><button data-p="photo">Photo mode</button><button data-p="garage">Back to garage</button></dialog>
 <dialog id="cmp" aria-label="Compare two cars"></dialog>

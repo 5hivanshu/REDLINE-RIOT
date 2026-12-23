@@ -44,6 +44,8 @@ export class Mode {
     const S = this.S; S.t += dt; if (this.host && !S.over) { this.touches(dt); this.def.step?.(this, dt); if (this.def.time && !S.over && S.t >= this.limit) this.def.timeUp(this); }
     this.def.tick?.(this, dt); if (this.host && (this.sendT -= dt) <= 0) { this.sendT = .5; this.race.send({ k: 'md', id: 0, m: this.match, n: ++this.seq, s: S }); }
   }
+  /** The room has changed hands: this machine decides from now on, or no longer. Everything it needs is in S, which every machine has. */
+  hand(on) { if (this.host === on) return; this.host = on; this.seq = on ? this.seq + 1e4 : 0; this.sendT = 0; this.pairs.clear(); }
   get limit() { return this.def.time * this.opt.time; }
   /** Cars that ran into each other since the last step: one report per meeting, in the same order on every run, with how hard they closed in. */
   touches(dt) {
