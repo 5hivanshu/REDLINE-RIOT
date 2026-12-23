@@ -315,6 +315,8 @@ export class Race {
   release(c, bot = false) { c.local = false; c.bot = bot; c.cover = false; c.net = null; c.body.setGravityScale(0, true); }
   /** The race as it stands, for somebody who joins late or comes back. */
   snapshot() { return { t: this.t, cars: this.cars.map(c => [this.pack(c), c.finish, Math.round(c.tank * 100) / 100]) }; }
+  /** The host's clock. Small differences are left alone; after a pause or a hidden tab this brings weather, events and roads back in step. */
+  sync(t) { if (this.live && Number.isFinite(t) && t >= 0 && t < 7200 && abs(t - this.t) > .5) this.t = t; }
   /** Take over a snapshot: your own car goes where the bot has brought it, the others follow. */
   restore(s) {
     if (!s || !Number.isFinite(s.t) || s.t < 0 || !Array.isArray(s.cars)) return false; this.t = s.t;

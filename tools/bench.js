@@ -12,7 +12,7 @@ export async function race(map, secs = 20, fixed = true) {
 }
 /** Does anything pile up? Restarts, map changes and car changes, with the counts before and after each. */
 export async function memory(part, n) {
-  const g = R(), rows = [], ids = ['coast', 'canyon', 'frost', 'harbor', 'bay'], note = k => rows.push([k, counts()]);
+  const g = R(), rows = [], ids = ['coast', 'canyon', 'frost', 'harbor', 'bay', 'shinra', 'cloud', 'solar'], note = k => rows.push([k, counts()]);
   if (part === 'restarts') { g.solo(); await until(() => g.state === 'race'); await w(600); note(0); for (let i = 1; i <= n; i++) { g.restart(); await w(30); await until(() => g.state === 'race'); await w(200); if (i % 5 === 0) note(i); } g.quit(); await until(ready); }
   if (part === 'maps') for (let i = 0; i <= n; i++) { await g.setArena(ids[i % ids.length]); await until(ready); await w(150); if (i % 5 === 0) note(i); }
   if (part === 'cars') { note(0); for (let i = 1; i <= n; i++) { g.change({ body: i % 25, l: 1, w: 1, h: 1, driver: i % 7 }); await until(() => !g.busySwap); if (i % 25 === 0) { await w(300); note(i); } } }

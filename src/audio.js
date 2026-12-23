@@ -50,6 +50,8 @@ function setRev(o, rev, load, dopp = 1) {
 const kill = o => { for (const s of [...o.src.map(x => x.s), o.t, o.sub]) s?.stop(); o.pan.disconnect(); };
 export function quiet() { for (const o of live.values()) kill(o); live.clear(); if (ac) for (const x of [skid, gravel, wind, jet]) x.g.gain.setTargetAtTime(0, ac.currentTime, .05); }
 /** One frame of racing. w = { cars, me, cam, dir, gas, free, vol, tunnel, city, bang(car, strength) } */
+/** What rolling sounds like on each surface: the low rumble, the grain on top, how loud. */
+const ROLL = { road: [260, 1400, .1], gravel: [260, 1400, .8], sand: [190, 800, .62], snow: [150, 560, .7], ice: [420, 3200, .2], water: [520, 3600, .8], metal: [620, 2500, .26] };
 export function engines(dt, w) {
   if (!ac) return; const t = ac.currentTime, T = (p, v, k = .06) => p.setTargetAtTime(v, t, k), me = w.me; for (const [id, o] of live) { const c = w.cars.find(c => c.id === id); if (!c || o.own !== (c === me)) { kill(o); live.delete(id); } } /* out of the match, or watched instead of driven: that needs another voice */ for (const c of w.cars) {
     const mine = c === me; let o = live.get(c.id); if (!o) { o = voice(c.cfg.body in VOICES ? c.cfg.body : 0, mine); o.own = mine; live.set(c.id, o); }
@@ -66,7 +68,7 @@ export function engines(dt, w) {
     } else if (w.live && d < 9 && o.d >= 9 && Math.abs(closing) > 7) { const g = G(0, o.pan), f = F('bandpass', 1400, .8, g), s = ac.createBufferSource(); s.buffer = noise; s.connect(f); f.frequency.exponentialRampToValueAtTime(260, t + .5); env(g, t, .12, .42, .5); s.start(t, Math.random()); s.stop(t + .7); } o.d = d;
   }
   const v = Math.hypot(me.vx, me.vz), ground = !me.air && !me.out, k = w.vol * (me.out > 0 ? 0 : 1), sl = ground && !me.off ? cl((me.slip - 2) / 7, 0, 1) * cl(v / 12, 0, 1) : 0, s = cl(v / 80, 0, 1.2), hum = Math.sin(t * 23) * 40;
-  T(skid.g.gain, k * sl * .85, .04); skid.fs[0].frequency.value = 980 + sl * 260 + hum; skid.fs[1].frequency.value = 1520 + sl * 380 - hum; T(gravel.g.gain, k * (ground ? me.off ? cl(v / 25, 0, 1) * .8 : s * .1 : 0), .05);
+  T(skid.g.gain, k * sl * .85, .04); skid.fs[0].frequency.value = 980 + sl * 260 + hum; skid.fs[1].frequency.value = 1520 + sl * 380 - hum; const on = me === w.own || !w.ground ? w.ground || 'road' : 'road', [lo, hi, loud] = ROLL[on], hiss1 = on === 'road' ? (w.tunnel ? 0 : w.wet || 0) : 0; T(gravel.g.gain, k * (ground ? on === 'road' || on === 'metal' ? s * loud + cl(v / 40, 0, 1) * hiss1 * .42 : cl(v / 25, 0, 1) * loud : 0), .05); T(gravel.fs[0].frequency, lo + hiss1 * 260, .08); T(gravel.fs[1].frequency, hi + hiss1 * 2200, .08);
   T(wind.g.gain, k * s ** 1.9 * .62); wind.fs[0].frequency.value = 350 + s * 1100 + Math.sin(t * 2.3) * 90; T(jet.g.gain, k * (me.boosting ? .5 : 0), me.boosting ? .05 : .18); jet.fs[1].frequency.value = 1100 + v * 14; jet.o.frequency.value = 44 + v * .3 + Math.random() * 6; T(echo.gain, w.tunnel ? .55 : w.city ? .13 : .04, .15);
 }
 /** Blip the throttle: what you hear when you pick a car in the garage. */
