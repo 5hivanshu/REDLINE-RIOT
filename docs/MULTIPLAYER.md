@@ -6,7 +6,7 @@ Friends connect directly to each other (WebRTC, through PeerJS). There is no gam
 
 ## For players
 
-1. "1v1 room" (two people, no bots) or "Group room" opens a room with a code and an invite link. In the room the host chooses how many people fit in, 2 to 6; bots only fill places up to that number. Only people with either can join.
+1. "1v1 room" (two people, no bots) or "Group room" opens a room with a code and an invite link. In the room the host chooses how many people fit in, 2 to 6; there are no bots unless the host adds some under "Change", and never more cars than that number. Only people with either can join.
 2. The lobby shows everybody's name, car, connection and whether they are ready.
 3. The host picks mode, arena, rules and bots. Guests can vote for a mode or a rematch.
 4. After a match everybody stays in the same room.
