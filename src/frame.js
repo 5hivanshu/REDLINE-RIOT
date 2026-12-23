@@ -52,4 +52,6 @@ export const ARMS = B => [1, -1].flatMap(s => [B.za, B.zr].map((z, i) => ({ id: 
 /** What holds the turbines of a solid car: a boom from its chassis up to each of them. */
 export const BOOMS = (B, tails) => tails.map(q => { const y = q.p[1] - .42, z = .55, l = Math.hypot(y, z); return { id: q.id ?? 0, side: q.id, make: () => [bx(DK, .09, .07, l, 0, .42 - q.p[1] + y / 2, z / 2 + .08, Math.atan2(y, z)), cy(ST, .022, .022, l * .8, .06, .42 - q.p[1] + y / 2 - .05, z / 2 + .08, PI / 2 + Math.atan2(y, z)), bx(MID, .16, .12, .16, 0, 0, .12)], p: q.p, p0: [q.p[0], .4, q.p[2] + .9], r0: [-.5, 0, 0], t: [.28, .62], g: 'rear', set: 'tail' }; });
 /** Hydraulic ram between body and lid: a sleeve below, a rod that slides in it. */
-export const rods = { sleeve: () => [cy(DK, .026, .03, .17, 0, .085, 0), cy(MID, .034, .034, .03, 0, .16, 0)], rod: () => [cy(ST, .014, .014, .3, 0, -.15, 0), sp(MID, .026, 1, 1, 1)] };
+export const rods = { sleeve: () => [cy(DK, .026, .03, .17, 0, .085, 0), cy(MID, .034, .034, .03, 0, .16, 0)], rod: () => [cy(ST, .014, .014, .3, 0, -.15, 0), sp(MID, .026, 1, 1, 1)],
+  /** Three-stage link of a signature part: it carries weight, so it is thicker, and every stage slides in the one before. */
+  link: [() => [cy(DK, .036, .042, .24, 0, .1, 0), cy(BR, .044, .044, .025, 0, .21, 0), sp(MID, .055, 1, 1, 1)], () => [cy(MID, .026, .026, .24, 0, 0, 0), cy(ST, .031, .031, .02, 0, .11, 0)], () => [cy(ST, .017, .017, .24, 0, -.1, 0), sp(MID, .036, 1, 1, 1)]] };

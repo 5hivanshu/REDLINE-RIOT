@@ -73,6 +73,46 @@ for (const [car, seq, hue] of [
   ['Cathedral', 'tail', '#9fd0ff'], ['Sandstorm', 'nose', '#ff6a2a'], ['Vento GT', 'tail', '#ff7a2a'], ['Kestrel R', 'flanks', '#ff9a3a'], ['Razor 80', 'nose', '#c9b4ff'], ['Axiom One', 'snap', '#9ab0ff'], ['Nocturne 24', 'nose', '#ff8a4a'], ['Dune Fox', 'flanks', '#ff4f2f'], ['Saltflat 37', 'tail', '#ff6420'], ['Boxline M', 'nose', '#ff6a1a'], ['Volt S', 'heart', '#6fe0ff'], ['Anything', 'snap', '#ffc23a'],
   ['Sigma GT', 'flanks', '#ff3b2f'], ['Sneaker Shark', 'nose', '#ff4a55'], ['Porcelain Throne', 'heart', '#7fb0ff'], ['Banana', 'spiral', '#ffd84a'], ['Croc Airlines', 'flanks', '#ff8f3a'], ['Capybara', 'heart', '#b08aff'], ['Cappuccino', 'tail', '#ff7a30'], ['Mega Duck', 'flanks', '#ffb82a'], ['Cat Loaf', 'nose', '#e0ccff'], ['Glizzy', 'tail', '#ff5226'], ['Moai', 'nose', '#ff5d38'], ['Toaster', 'heart', '#8fd4ff'],
 ]) Object.assign(PROFILES[car], { seq, hue });
+/* The signature: what the outline of each car turns into (signature.js builds it from these numbers), in one line for the player, and the smaller sets it replaces. */
+export const SIGNS = { overdrive: 'Velocity Ascension', juggernaut: 'Iron Colossus', phantom: 'Spectral Shift', tempest: 'Thunder Core', inferno: 'Hellforge', gravity: 'Event Horizon', chaos: 'Anomaly' };
+for (const [car, line, sig, off = {}] of [
+  ['Vento GT', 'Twin nacelles ride out over the haunches', { r: .17, l: 1.25, fins: 1 }, { tail: 'thrust1' }],
+  ['Quicksilver', 'Two long needles lie down beside the tail', { r: .13, l: 1.75, x: .33, y: -.12, z: -.6, fins: 3 }, { side: 'none' }],
+  ['Neon Ronin', 'Four stacked barrels, two over two', { r: .13, l: 1.1, stack: 1, roll: -.2 }, { tail: 'none', wing: 'none' }],
+  ['Kestrel R', 'Finned engines sit wide like a hawk stooping', { r: .15, l: 1.15, x: .47, y: .08, fins: 2, roll: .35 }, { tail: 'thrust1', side: 'none' }],
+  ['Nocturne 24', 'Flat ducted fans stretch the tail into a long tail racer', { r: .22, l: 1.35, flat: .55, y: 0, z: -.55 }, { tail: 'thrust1' }],
+  ['Saltflat 37', 'Four boosters turn the streamliner into a rocket sled', { r: .15, l: 1.45, x: .3, y: -.05, z: -.45, stack: 1, fins: 1 }, { side: 'none' }],
+  ['Croc Airlines', 'Afterburners lift out beside the tailplane', { r: .2, l: 1.3, x: .3, y: .25, z: .1, up: .08, fins: 1 }],
+  ['Glacier', 'Jaws of ice teeth close into an icebreaker bow', { h: .6, teeth: 5, ice: 1, sweep: .42, y: .24, z: .12 }, { nose: 'none' }],
+  ['Midas Black', 'A gilded portcullis locks shut over the nose', { h: .46, bars: 1, gold: 1, sweep: .2 }, { nose: 'none' }],
+  ['Sandstorm', 'Two tusked shields meet in a desert ram', { h: .62, tusk: 1, sweep: .34, y: .24, z: .12 }, { nose: 'none' }],
+  ['Dune Fox', 'A toothed scoop snaps together in front', { h: .5, teeth: 4, sweep: .5, w: .02, y: .24, z: .14 }, { nose: 'none' }],
+  ['Sigma GT', 'A broad chin of plated armour squares the face', { h: .56, crest: 1, sweep: .12, w: .16 }, { nose: 'none' }],
+  ['Sneaker Shark', 'Steel gill plates shut into a second jaw', { h: .4, teeth: 6, sweep: .55, y: -.08 }],
+  ['Moai', 'Carved stone blocks assemble into a temple gate', { h: .7, stone: 1, crest: 1, sweep: .1 }, { nose: 'none' }],
+  ['Borealis', 'Five ribs with rising crests trace a sail over the roof', { n: 5, from: .75, to: -1.35, crest: .3 }, { side: 'none' }],
+  ['Phantom.exe', 'Three broad bands and swept blades fold the light away', { n: 3, from: .5, to: -1.2, w: .2, lift: .06, blades: .55, dihedral: .15 }],
+  ['Hanami', 'Four slim ribs open like a paper lantern', { n: 4, from: .6, to: -1.1, w: .07, lift: .11 }],
+  ['Razor 80', 'Two hard frames carry knife wings', { n: 2, from: .2, to: -1.0, w: .16, blades: .75, dihedral: .55 }, { side: 'none' }],
+  ['Cat Loaf', 'Six thin ribs arch like a cat with a plan', { n: 6, from: 1.1, to: -1.3, w: .06, lift: .09, crest: .14 }],
+  ['Tempest', 'Four forks lean in on a caged core', { head: 'fork', four: 1, h: .4 }, { wing: 'none' }],
+  ['Cathedral', 'Bells on tall masts ring round the core', { head: 'bell', h: .6, high: .85 }],
+  ['Volt S', 'Four charge bars plug the car into itself', { head: 'bar', four: 1, h: .22, high: .5 }, { top: 'none' }],
+  ['Toaster', 'Two big coils arc across the slots', { head: 'coil', h: .5, high: .9 }],
+  ['Caldera', 'A blown eight climbs out behind the cabin, pipes swept back', { at: 'deck', cyl: 4, top: 'blower', pipes: 4, step: .3, lean: 1, out: .6 }, { top: 'none', wing: 'none' }],
+  ['Boxline M', 'Six open trumpets stand through the bonnet over side pipes', { at: 'hood', cyl: 3, top: 'stacks', pipes: 3, len: .42, lean: .9, out: 1.1, pz: -.35 }, { top: 'none' }],
+  ['Cappuccino', 'A brass boiler rises between steam stacks', { at: 'deck', cyl: 2, top: 'boiler', ex: 'stack', pipes: 2, len: .5 }],
+  ['Glizzy', 'A coal engine glows under four grill pipes', { at: 'deck', cyl: 3, top: 'coals', ex: 'stack', pipes: 4, len: .42, step: .35 }],
+  ['Andromeda', 'Twin gyroscopes swing out over the rear wheels', { R: .32, cant: .35, speed: 1.4 }, { wing: 'none' }],
+  ['Koi Empress', 'Brass gyroscopes turn low behind the wheels like fins', { R: .27, brass: 1, y: .7, x: .4, face: .5, speed: 1 }, { wing: 'blade' }],
+  ['Event Horizon', 'Two great wheels line up around a black core', { at: 'over', R: .5, hole: 1, teeth: 16, gap: .62, speed: 1.1 }, { wing: 'none' }],
+  ['Axiom One', 'Fast slim gyroscopes stand on the front wings', { at: 'front', R: .28, x: .36, speed: 3, teeth: 8 }],
+  ['Porcelain Throne', 'White gyroscopes balance the seat', { at: 'front', R: .3, x: .26, z: .25, core: '#f2efe6', speed: 2 }],
+  ['Capybara', 'Slow wooden wheels turn, nobody hurries', { at: 'over', R: .36, brass: 1, core: '#7a5230', gap: .5, z: .5, y: 1.3, speed: .5 }],
+  ['Anything', 'A crane with a wrecking ball, for reasons', { odd: 'crane' }],
+  ['Banana', 'A peel rotor and two clown horns', { odd: 'whirl' }],
+  ['Mega Duck', 'A wind-up key, clockwork and a crown', { odd: 'windup' }],
+]) Object.assign(PROFILES[car], { line, sig }, off);
 /** Seconds of the whole transformation: spark, pressure, opening, lock (prof.t + .12), release. All between 1.2 and 1.8. */
 export const LOCK = .77, stageTime = p => (p.t + .12) / LOCK;
 /** Where a transformation of `all` seconds is after `since`: its stage, and k = how far the machine has opened (1 = locked). */
