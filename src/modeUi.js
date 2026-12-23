@@ -42,6 +42,6 @@ export function createModeUi(g) {
     },
     clear() { T.box.hidden = true; delete $('#awards').dataset.k; $('#awards').hidden = true; $('#awards').replaceChildren(); },
     /** Card with the three rules, over the opening pictures. */
-    tip(d) { const t = $('#tip'); if (!d) { t.hidden = true; return; } t.replaceChildren(el('h2', { textContent: d.name }), el('ol', {}, ...d.tip.map(x => el('li', { textContent: x }))), el('small', { textContent: document.body.classList.contains('coarse') ? 'Tap to start' : 'Enter to start' })); t.hidden = false; },
+    tip(d) { const t = $('#tip'); t.className = ''; if (!d) { t.hidden = true; return; } t.replaceChildren(el('h2', { textContent: d.name }), el('ol', {}, ...d.tip.map(x => el('li', { textContent: x }))), el('small', { textContent: document.body.classList.contains('coarse') ? 'Tap to start' : 'Enter to start' })); t.hidden = false; },
   };
 }

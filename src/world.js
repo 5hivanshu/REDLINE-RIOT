@@ -71,7 +71,7 @@ const SPONSORS = [['REDLINE', '#d7141a', '#fff'], ['VOLTA', '#f4f4f0', '#0b5bd3'
 const boards = () => canvas(4096, 128, (x, w, h) => { const st = w / 10; SPONSORS.forEach(([t, b, f], i) => { x.fillStyle = b; x.fillRect(i * st, 0, st, h); x.fillStyle = f; x.font = `italic 700 ${h * .82}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, (i + .5) * st, h * .54, st * .84); }); });
 
 const tl = new THREE.TextureLoader(), gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), props = new Map();
-const tex = async (n, srgb, wrap = true) => { const t = await retry(n, () => tl.loadAsync(`${base}${n}.webp`)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 3 : 8; return t; };
+export const tex = async (n, srgb, wrap = true) => { const t = await retry(n, () => tl.loadAsync(`${base}${n}.webp`)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 3 : 8; return t; };
 /** [geometry, material] pairs of a prop, flattened to metres. Shared between arenas, so never disposed. */
 const prop = p => once(props, p, () => retry(p, () => gl.loadAsync(`${base}${p}.glb`)).then(g => { const o = []; g.scene.updateMatrixWorld(true); g.scene.traverse(m => { if (!m.isMesh) return; const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const a = m.geometry.attributes[k]; if (!a) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) f[i * a.itemSize + j] = a.getComponent(i, j); q.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } q.setIndex(m.geometry.index); q.applyMatrix4(m.matrixWorld); q.userData.keep = true; m.material.userData.keep = true; o.push([q, m.material, m.name]); }); return o; }));
 
@@ -365,7 +365,14 @@ export function createWorld(scene, renderer, quality) {
     const cr = []; const bar = (l, w, x, y, z, rz = 0, rx = 0) => cr.push(new THREE.BoxGeometry(l, w, w).rotateZ(rz).rotateX(rx).translate(x, y, z)); for (const z of [-7, 7]) for (const x of [-6, 6]) bar(44, 1.1, x, 22, z, PI / 2); for (const x of [-6, 6]) { cr.push(new THREE.BoxGeometry(1.1, 1.1, 14).translate(x, 14, 0), new THREE.BoxGeometry(1.1, 1.1, 14).translate(x, 44, 0)); } for (const z of [-3, 3]) { bar(78, 1, -14, 45, z); bar(40, .5, -20, 54, z, .42); bar(12, .8, 6, 50, z, PI / 2); } cr.push(new THREE.BoxGeometry(5, 4, 7).translate(-2, 42, 0)); const cg = mergeGeometries(cr); inst(cg, skin(std('#b5421f', .55, .3), 'steel'), [-190, -60, 90, 210].map(z => ({ x: -76, y: 3, z })), { cs: true }); inst(new THREE.SphereGeometry(.5, 8, 6), new THREE.MeshBasicMaterial({ color: C('#ff2a1a').multiplyScalar(5) }), [-190, -60, 90, 210].flatMap(z => [{ x: -128, y: 49, z }, { x: -70, y: 60, z }]), { rs: false });
   }
 
+  let inside = null;
+  /** The garage borrows the lights: a key light from above instead of the sun, everything outside switched off. */
+  function indoors(v, at, look) {
+    inside = v ? at : null; if (G) G.visible = !v; const w = v ? 9 : SB; sc.left = sc.bottom = -w; sc.right = sc.top = w; sc.updateProjectionMatrix(); renderer.shadowMap.needsUpdate = true; sun.shadow.intensity = v || reach >= .7 ? 1 : 0;
+    if (v) { hemi.color.set('#cfd8e4'); hemi.groundColor.set('#5a5450'); hemi.intensity = 1.5; sun.color.set('#fff0dc'); sun.intensity = 1.5; renderer.toneMappingExposure = look.exp; scene.fog.density = 0; } else if (L) { hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; renderer.toneMappingExposure = L.exp; scene.fog.density = quality ? 0 : L.fog; if (pmrem) { scene.environment = pmrem.texture; scene.environmentIntensity = L.env; } }
+  }
   const tgt = V3(); function update(t, cam, focus) {
+    time.value = t; if (inside) { sun.target.position.copy(inside); sun.position.copy(inside).add(tgt.set(1.6, 40, 5)); return; }
     if (!G) return; time.value = t; for (const f of anim) f(t, cam); const p = cam.position; for (const c of cells) { const d = hypot(c.c.x - p.x, c.c.z - p.z); c.m.visible = d < c.far * (c.near ? 1 : farK) && d >= c.near; }
     if (pools.length) { const all = !cam.isPerspectiveCamera; if (!all) cam.getWorldDirection(look).setY(0).normalize(); if (all || hypot(eyeAt.x - p.x, eyeAt.z - p.z) > 7 || look.dot(eyeTo) < .985) { refill(p, look.x, look.z, all); eyeAt.copy(p); if (all) eyeAt.x = 1e9; else eyeTo.copy(look); } }
     // Move the shadow map in whole texels of its own grid, or every shadow edge crawls while you drive.
@@ -376,7 +383,7 @@ export function createWorld(scene, renderer, quality) {
     lay(m) { const q = T.locate(m.position.x, m.position.z, -1, m.position.y); m.quaternion.setFromUnitVectors(tgt.set(0, 1, 0), shY.set(q.tz * q.bank - q.slope * q.tx, 1, -q.tx * q.bank - q.slope * q.tz).normalize()); },
     /** Phones that still can't keep up see 3D trees and grass less far, and drop the moving shadows (1 = everything). */
     set reach(v) { reach = uReach.value = v; eyeAt.x = 1e9; sun.shadow.intensity = v < .7 ? 0 : 1; },
-    load, update, sun,
+    load, update, sun, indoors,
     /** Change the picture without a page reload. Shadows and distance apply at once; the amount of scenery with the next arena build (returns true when one is needed). */
     detail(p) {
       sun.castShadow = p.q > 0; if (!lite && sun.shadow.mapSize.x !== p.sh) { sun.shadow.mapSize.setScalar(p.sh); sun.shadow.map?.dispose(); sun.shadow.map = null; } farK = p.far; const other = p.q !== quality; quality = p.q; dens = spread[quality]; return other;

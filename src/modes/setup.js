@@ -16,4 +16,4 @@ export function cleanPlay(p) {
 export const carsFor = (p, people) => Math.min(6, Math.max(people + p.bots, people));
 export const problem = (p, people) => { const d = modeOf(p.mode), n = carsFor(p, people); return n < d.min ? `${d.name} needs ${d.min} cars. Add ${d.min - n} more ${d.min - n === 1 ? 'bot' : 'bots'}.` : ''; };
 /** What goes into the race besides the cars. m = { play, match, turn, series } */
-export const raceOptions = (m, host) => { const p = cleanPlay(m.play), d = modeOf(p.mode); return { laps: d.laps || 3, rules: { riot: p.riot, ff: p.ff, pick: p.pick, level: p.level }, mode: d.id === 'classic' ? null : { id: d.id, host, match: m.match | 0, opt: { time: d.opts.includes('time') ? p.time : 1, turn: m.turn | 0, series: m.series } } }; };
+export const raceOptions = (m, host) => { const p = cleanPlay(m.play), d = modeOf(p.mode); return { laps: m.laps || d.laps || 3, rules: { riot: p.riot, ff: p.ff, pick: p.pick, level: p.level }, mode: d.id === 'classic' ? null : { id: d.id, host, match: m.match | 0, opt: { time: d.opts.includes('time') ? p.time : 1, turn: m.turn | 0, series: m.series } } }; };

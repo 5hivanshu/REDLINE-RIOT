@@ -1,7 +1,7 @@
 // The player's profile and everything that makes it grow: XP, levels, mastery, statistics, achievements, challenges, owned looks. Plain data in, plain data out: no drawing, no storage.
 import { CARS } from './roster.js';
 import { modeOf, MODES } from './modes/index.js';
-import { ITEMS, MASTERY_GIFTS, item } from './cosmetics.js';
+import { ITEMS, KINDS, MASTERY_GIFTS, item } from './cosmetics.js';
 import { ACHIEVEMENTS, DAILY, WEEKLY, achievement, challenge, dayKey, draw, weekKey } from './goals.js';
 export const VERSION = 2, MAX_LEVEL = 100, MAX_MASTERY = 25;
 /** XP. Everything to balance is here. */
@@ -41,6 +41,8 @@ export function merge(a, b) {
 }
 /** May this look be used on this car? */
 export function owns(p, id, body) { if (/^master:/.test(id)) return masteryOf(p.cars[id.slice(7)]?.xp || 0).level >= 25; const i = item(id); if (!i) return false; if (!i.src) return true; return i.src[0] === 'M' ? masteryOf(p.cars[body]?.xp || 0).level >= +i.src.slice(1) : p.items.includes(id); }
+/** The recipe without looks this player has not earned for this car. */
+export const wearable = (p, cfg) => { const c = { ...cfg }; for (const [k, { key }] of Object.entries(KINDS)) if (key && c[key] && !owns(p, `${k}:${c[key]}`, c.body)) c[key] = 0; return c; };
 /** How to get a look, in words. */
 export const how = i => !i.src ? 'Yours from the start' : /^L\d+$/.test(i.src) ? `Reach level ${i.src.slice(1)}` : /^M\d+$/.test(i.src) ? `Reach mastery ${i.src.slice(1)} with this car` : /^C\d$/.test(i.src) ? `Finish chapter ${i.src.slice(1)} of the career` : achievement(i.src)?.d || '';
 const due = (p, i) => /^L\d+$/.test(i.src) ? levelOf(p.xp).level >= +i.src.slice(1) : /^C\d$/.test(i.src) ? p.career.done.includes(+i.src.slice(1)) : !!p.ach[i.src];

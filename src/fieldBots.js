@@ -1,6 +1,6 @@
 // Computer drivers in open arenas: they ask the mode what they want, find a way there and drive it. They see what a player sees and have no extra speed.
 import { angDiff } from './track.js';
-import { MINDS, mindOf } from './bots.js';
+import { mindFor } from './bots.js';
 const { atan2, hypot, abs, min, max, sin, cos, sqrt } = Math, rnd = Math.random, cl = (v, a, b) => v < a ? a : v > b ? b : v, speed = c => hypot(c.vx, c.vz);
 /** How they differ by difficulty: seconds between two looks, share of the speed they dare, how well they aim ahead of a moving rival. */
 const LEVEL = [{ look: .5, dare: .8, lead: .1 }, { look: .28, dare: 1, lead: .45 }, { look: .18, dare: 1.12, lead: .75 }];
@@ -13,7 +13,7 @@ function aim(r, c, g, a, L) {
   a.goalT = r.t + (from.length ? 1.4 : 4); return a.goal = b || T.nodes[0];
 }
 export function thinkField(r, c) {
-  const T = r.track, a = c.ai, dt = r.H, v = speed(c), L = LEVEL[r.rules.level ?? 1], m = a.mind ??= MINDS[mindOf(c)], fs = sin(c.h), fc = cos(c.h), vf = c.vx * fs + c.vz * fc;
+  const T = r.track, a = c.ai, dt = r.H, v = speed(c), L = LEVEL[r.rules.level ?? 1], m = !a.mind || a.adapt && (a.n0 = (a.n0 || 0) + 1) % 30 === 0 ? mindFor(r, c) : a.mind, fs = sin(c.h), fc = cos(c.h), vf = c.vx * fs + c.vz * fc;
   if (c.hitCd > .1) a.stuckT = 0; a.stuckT = r.live && v < 2.2 && !(a.back > 0) ? (a.stuckT || 0) + dt : 0; if (a.stuckT > .55) { a.back = 1.1; a.stuckT = 0; a.backS = rnd() < .5 ? 1 : -1; a.eye = 0; }
   if (a.back > 0) { a.back -= dt; return { steer: a.backS * .8, gas: 0, brake: vf > 1 ? 1 : .9, drift: false, nitro: false, top: 1 }; }
   if ((a.eye = (a.eye || 0) - dt) <= 0) {

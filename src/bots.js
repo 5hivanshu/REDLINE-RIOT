@@ -10,6 +10,8 @@ export const MINDS = {
   opportunistic: { grip: .87, brake: 15, line: 1, slam: .04, reach: 4.6, guard: .5, use: .85, beat: 7, riot: 'weak' },
   balanced: { grip: .87, brake: 15, line: 1, slam: .03, reach: 4.5, guard: .5, use: 1, beat: 6, riot: 'any' },
 };
+/** How this driver thinks right now. The champion of the career changes with the race: attacks from behind, covers in front, looks after a damaged car. */
+export const mindFor = (r, c) => { const a = c.ai; if (a.adapt) { const foe = r.prey(c, 22), l = r.rank(); a.mind = MINDS[c.hp < 40 ? 'defensive' : foe && (foe.hp < 55 || foe.prog > c.prog) ? 'aggressive' : l[0] === c ? 'defensive' : foe ? 'opportunistic' : 'technical']; } return a.mind ??= MINDS[mindOf(c)]; };
 export const mindOf = c => Object.keys(MINDS)[(c.id * 2 + (c.cfg.body || 0)) % 5];
 
 /** Where on the road to be: racing line, pickups, traffic, trouble. */
@@ -36,10 +38,10 @@ function riotNow(r, c, foe) {
   const want = { foe: near, straight: open, guard: near && foe.prog < c.prog || c.hp < 45 && near, weak: near && (foe.hp < 60 || open), any: open || near }[a.mind.riot]; return want || a.held > 6; // nobody sits on it for ever
 }
 export function think(r, c, target) {
-  const T = r.track, a = c.ai, dt = r.H, v = speed(c), n = floor(c.s / T.DS), gap = target - c.prog, band = cl(gap / 260, -.09, .1), m = a.mind ??= MINDS[mindOf(c)]; a.t -= dt; if (a.t < 0) { a.t = 1 + rnd() * 2.5; a.wob = (rnd() - .5) * 5; }
+  const T = r.track, a = c.ai, dt = r.H, v = speed(c), n = floor(c.s / T.DS), gap = target - c.prog, band = cl(gap / 260, -.09, .1), m = !a.mind || a.adapt && (a.n || 0) % 30 === 0 ? mindFor(r, c) : a.mind, lv = r.rules.level ?? 1; a.t -= dt; if (a.t < 0) { a.t = 1 + rnd() * 2.5; a.wob = (rnd() - .5) * 5; }
   if (c.hitCd > .15) a.shy = .8; else if (a.shy > 0) a.shy -= dt; // gather the car up after a hit
   if (!((a.n = (a.n || 0) + 1) % m.beat) || !a.out) {
-    let k = 0, far = 0; a.vmax = 200; a.wait = false; const mu = c.mu * (T.def.id === 'frost' ? .93 : 1) * m.grip; for (let d = 6, i = 0; d < 150; d += 8, i++) { const q = T.K[(n + floor(d / T.DS)) % N]; if (i < 8) k += q / 8; else if (i < 13) far += q / 5; const vc = sqrt(mu * r.G / max(.0012, abs(q) - mu * .0022)); a.vmax = min(a.vmax, sqrt(vc * vc + 2 * m.brake * max(0, d - 8))); } a.k = abs(k);
+    let k = 0, far = 0; a.vmax = 200; a.wait = false; const mu = c.mu * (T.def.id === 'frost' ? .93 : 1) * m.grip * [.9, 1, 1.03][lv]; /* easy and hard only change how much of the car they dare to use */ for (let d = 6, i = 0; d < 150; d += 8, i++) { const q = T.K[(n + floor(d / T.DS)) % N]; if (i < 8) k += q / 8; else if (i < 13) far += q / 5; const vc = sqrt(mu * r.G / max(.0012, abs(q) - mu * .0022)); a.vmax = min(a.vmax, sqrt(vc * vc + 2 * m.brake * max(0, d - 8))); } a.k = abs(k);
     if (c.tank > .5 && !c.slamCd && rnd() < m.slam && r.prey(c, m.reach)) r.slam(c);
     a.lat += (lane(r, c, k, far) - a.lat) * .12 * m.beat / 6; const look = T.at(c.s + 8 + v * .38, a.lat), err = angDiff(atan2(look.x - c.x, look.z - c.z), c.h); a.out = { steer: cl(-err * 3, -1, 1), drift: false };
     if (r.live && !c.finish && (a.use -= dt * m.beat) < 0) {
@@ -47,5 +49,5 @@ export function think(r, c, target) {
       if (c.item && (c.item !== 'shock' || near) && (c.item !== 'repair' || c.hp < 70) && (c.item !== 'shield' || near || c.hp < 50)) r.use(c); else if (!c.cool && (!['surge', 'leap', 'titan', 'grapple', 'well', 'blaze'].includes(c.st.ab) || a.k < .003) && (near || rnd() < .4)) r.ability(c);
     }
   }
-  const vm = a.vmax * (.98 + band * .6) * a.skill * T.def.pace * (a.shy > 0 ? .94 : 1); return { ...a.out, gas: v < vm && !(a.wait && v > 30 && rnd() < .25) ? 1 : 0, brake: v > vm + 4 ? 1 : 0, nitro: c.tank > .3 && a.k < .004 && gap > -20 && v < vm - 8, top: (a.skill + band) * T.def.pace };
+  const vm = a.vmax * (.98 + band * .6) * a.skill * [.95, 1, 1.015][lv] * T.def.pace * (a.shy > 0 ? .94 : 1); return { ...a.out, gas: v < vm && !(a.wait && v > 30 && rnd() < .25) ? 1 : 0, brake: v > vm + 4 ? 1 : 0, nitro: c.tank > .3 && a.k < .004 && gap > -20 && v < vm - 8, top: (a.skill + band) * T.def.pace };
 }

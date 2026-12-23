@@ -1,5 +1,7 @@
 // The car "recipe". It arrives from other players, so sanitize() is the trust boundary.
 import { CARS, DRIVERS } from './roster.js';
+import { KINDS, ofKind } from './cosmetics.js';
+/** Looks earned by playing: key in the recipe -> how many there are. */ export const LOOKS = Object.fromEntries(Object.entries(KINDS).filter(([, k]) => k.key).map(([n, k]) => [k.key, ofKind(n).length]));
 export const MEME0 = CARS.findIndex(c => c.cat === 4);
 export const WHEELS = ['Stock', 'Donut', 'Pizza', 'Sneakers', 'Melon', 'Disco'];
 export const TOPS = ['Nothing', 'Anything', 'Crown', 'Propeller', 'Top hat', 'Big wing', 'Rockets', 'Shades'];
@@ -29,6 +31,6 @@ export function sanitize(c) {
   return {
     name: String(c.name ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 16) || 'Player',
     body: int(c.body, CARS.length), driver: int(c.driver, DRIVERS.length), wheels: int(c.wheels, WHEELS.length), top: int(c.top, TOPS.length), finish: int(c.finish, FINISHES.length), kit: int(c.kit, KITS.length), trail: int(c.trail, TRAILS.length),
-    paint: col(c.paint), accent: col(c.accent), glow: col(c.glow), rim: col(c.rim), l: num(c.l, .85, 1.25), w: num(c.w, .85, 1.25), h: num(c.h, .75, 1.5), any: any(c.any), hat: any(c.hat),
+    paint: col(c.paint), accent: col(c.accent), glow: col(c.glow), rim: col(c.rim), l: num(c.l, .85, 1.25), w: num(c.w, .85, 1.25), h: num(c.h, .75, 1.5), any: any(c.any), hat: any(c.hat), ...Object.fromEntries(Object.entries(LOOKS).map(([k, n]) => [k, int(c[k], n)])),
   };
 }
