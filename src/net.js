@@ -50,7 +50,7 @@ export function createNet(on, getPeer = () => retry('online play', () => import(
     event(e) { const m = { t: 'ev', m: match, e, n: ++sent }; if (n.role === 'host') cast(m); else if (hub?.open) hub.send(m); },
     /** for good: nobody keeps the place. Otherwise (the page is closing, perhaps only to reload) the others wait a little. */
     leave(good = true) {
-      turn++; clearInterval(beat); lag = null; const old = [peer, door], bye = { t: 'bye', good, next: line()[0]?.id }, told = n.role === 'host' ? [...conns.values()] : hub ? [hub] : []; for (const c of told) if (c.open) c.send(bye); for (const t of away.values()) clearTimeout(t);
+      turn++; clearInterval(beat); lag = null; if (busy) on.lost?.(false); const old = [peer, door], bye = { t: 'bye', good, next: line()[0]?.id }, told = n.role === 'host' ? [...conns.values()] : hub ? [hub] : []; for (const c of told) if (c.open) c.send(bye); for (const t of away.values()) clearTimeout(t);
       peer = hub = door = null; conns = new Map(); away = new Map(); players = []; me = hostId = gen = 0; n.cfg = null; n.role = null; n.code = ''; phase = 'lobby'; up = busy = loaded = false; waiting = last = null; clearTimeout(n.timer);
       const end = () => old.forEach(p => p?.destroy()); told.length && good ? setTimeout(end, 350) : end(); // the goodbye has to get out first
     },
