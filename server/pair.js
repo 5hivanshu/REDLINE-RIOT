@@ -4,6 +4,7 @@ const WORD = /^[a-z0-9]{20,40}$/, ALONE = 12000, BURST = 400; // ms somebody may
 export function pairs(server, path) {
   const lines = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
   server.on('upgrade', (req, sock, head) => {
+    sock.on('error', () => sock.destroy()); // one broken line must not take the others with it
     let u; try { u = new URL(req.url, 'http://x'); } catch { return sock.destroy(); } if (path && u.pathname !== path) return; // the development server has other sockets of its own
     const word = u.searchParams.get('c') || '', side = u.searchParams.get('s'), from = req.headers.origin, host = req.headers['x-forwarded-host'] || req.headers.host; let own = false; try { own = new URL(from).host === host; } catch {}
     if (!own || !WORD.test(word) || side !== 'a' && side !== 'b') { sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
