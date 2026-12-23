@@ -140,7 +140,7 @@ export function createNet(on, getPeer = () => retry('online play', () => import(
     c.on('data', m => {
       if (!m || typeof m !== 'object' || n.role !== 'host' || !fresh(c, m)) return;
       if (m.t === 'hi' && id < 0) {
-        const h = typeof m.key === 'string' && m.key.length > 8 ? mark(m.key) : '', old = h && players.find(p => p.h === h && p.id !== me), inGo = old && last?.roster.some(p => p.id === old.id), hello = { t: 'you', host: me, gen, phase: phase === 'lobby' || old && !inGo ? 'lobby' : phase, match, n: conns.size };
+        const h = typeof m.key === 'string' && m.key.length > 8 ? mark(m.key) : ''; if (h && h === mark(key)) return c.close(); /* our own knock: seek() can reach the door that front() has just opened */ const old = h && players.find(p => p.h === h && p.id !== me), inGo = old && last?.roster.some(p => p.id === old.id), hello = { t: 'you', host: me, gen, phase: phase === 'lobby' || old && !inGo ? 'lobby' : phase, match, n: conns.size };
         if (old && m.v === VERSION) { // someone we know: same place, same car
           id = old.id; const before = conns.get(id), gap = old.away, have = m.have === match && phase !== 'lobby'; conns.set(id, c); if (before && before !== c) before.close(); clearTimeout(away.get(id)); away.delete(id); old.away = false; if (have) { c.rdy = c.racing = phase === 'race'; c.send({ ...hello, id, snap: gap && phase === 'race' ? on.snap?.(id) : undefined }); on.returned?.(id); } else { c.send({ ...hello, id }); if (hello.phase !== 'lobby') c.send({ t: 'go', ...last }); } lobby(); return;
         }
