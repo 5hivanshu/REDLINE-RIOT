@@ -14,7 +14,7 @@ test('settings of any age become valid', () => {
 test('keys: a clash is refused, a free key is taken', () => { const k = structuredClone(KEYS); assert.match(bind(k, 'gas', 0, 'KeyE'), /Use skill/); assert.match(bind(k, 'gas', 0, 'Escape'), /needed/); assert.deepEqual(k, KEYS); assert.equal(bind(k, 'gas', 0, 'KeyI'), ''); assert.equal(k.gas[0], 'KeyI'); assert.equal(bind(k, 'gas', 0, 'KeyI'), ''); });
 test('each profile costs at least as much as the one below', () => { const p = Object.values(PROFILES); for (let i = 1; i < p.length; i++) for (const k of ['q', 'px', 'part', 'far', 'sh']) assert.ok(p[i][k] >= p[i - 1][k]); });
 test('a saved screen layout can never push a control out of reach', async () => {
-  const { cleanHud, keepIn } = await import('../src/touch.js'); assert.deepEqual(cleanHud(null), { size: 1, alpha: 1, sens: 1, scale: 1, map: 1, left: false, compact: false, at: {} });
+  const { cleanHud, keepIn } = await import('../src/touch.js'); assert.deepEqual(cleanHud(null), { size: 1, alpha: 1, sens: 1, scale: 1, map: 1, left: false, compact: false, easy: false, at: {} });
   const h = cleanHud({ size: 99, alpha: 0, sens: NaN, left: 1, at: { wheel: [5, -5], riot: ['x', 1], nope: [0, 0] } }); assert.equal(h.size, 1.3); assert.equal(h.alpha, .3); assert.equal(h.sens, 1); assert.equal(h.left, false); assert.deepEqual(h.at, { wheel: [.8, -.8] });
   assert.deepEqual(keepIn({ left: 20, right: 120, top: 200, bottom: 300 }, -500, 500, 667, 375), [-16, 71]); assert.deepEqual(cleanSettings({ hud: { size: 1.2 } }).hud.size, 1.2);
 });
@@ -22,3 +22,4 @@ test('thumb controls shrink until nothing covers anything, and no further than n
   const { covers, largest } = await import('../src/touch.js'), box = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b }); assert.equal(covers(box(0, 0, 10, 10), box(10, 0, 20, 10)), false); assert.equal(covers(box(0, 0, 10, 10), box(8, 8, 20, 20)), true);
   const boxes = s => [['wheel', box(0, 0, 100 * s, 100 * s), 1], ['riot', box(110, 0, 200, 90), 2], ['gas', box(120, 0, 180, 50), 2]]; assert.equal(largest(1.3, boxes), 1.1); assert.equal(largest(1, boxes), 1); assert.equal(largest(1.3, () => [['a', box(0, 0, 9, 9), 1], ['b', box(0, 0, 9, 9), 2]]), .6);
 });
+test('simple controls are off unless chosen, and survive saving', async () => { const { cleanHud } = await import('../src/touch.js'); assert.equal(cleanHud({}).easy, false); assert.equal(cleanHud({ easy: 'yes' }).easy, false); assert.equal(cleanHud(JSON.parse(JSON.stringify(cleanHud({ easy: true })))).easy, true); });

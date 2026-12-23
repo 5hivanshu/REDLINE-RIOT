@@ -1,0 +1,18 @@
+// The pictures around a race: who starts, the last lap, and the finish. Cameras only look; they never touch a car.
+const cl = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k, ease = x => { x = cl(x, 0, 1); return x * x * (3 - 2 * x); };
+/** Seconds of the opening: the place, you, the one to beat, the grid. It ends 3 s before the start; a key skips it. */
+export const ACTS = [1.9, 3.9, 5.1, 6.2];
+export const act = t => { const i = ACTS.findIndex(a => t < a); return i < 0 ? 3 : i; };
+/** The one worth showing besides you: the rival of this event, else the nearest car in front on the grid, else whoever starts beside you. */
+export const foe = (cars, me, name) => cars.find(c => c !== me && name && c.cfg.name === name) || cars.filter(c => c !== me && c.slot < me.slot).sort((a, b) => b.slot - a.slot)[0] || cars.find(c => c !== me) || null;
+/** Where the camera stands for a close look at one car: k 0..1 runs along its flank from the front wheel to the nose. side = 1 or -1. */
+export function portraitCam(c, k, side = 1) { const a = c.h + side * mix(1.05, .42, ease(k)), r = mix(5.6, 4.7, k), p = c.vis; return { x: p.x + Math.sin(a) * r, y: p.y + mix(.55, 1.05, k), z: p.z + Math.cos(a) * r, lx: p.x, ly: p.y + .62, lz: p.z, fov: 40 }; }
+/** After the line. t = seconds since; gate = a fixed spot beside the track just behind the line. First the pass, then low in front of the car, then slowly round it. */
+export function finishCam(c, t, gate, calm) {
+  const p = c.vis; if (!calm && gate && t < .85) return { x: gate.x, y: gate.y + 1.1, z: gate.z, lx: p.x, ly: p.y + .6, lz: p.z, fov: mix(46, 34, ease(t / .85)) };
+  const q = Math.max(0, t - (calm ? 0 : .85)), a = c.h + .55 + q * (calm ? .06 : .2), low = calm ? 1 : ease(q / 2.6), r = mix(5.2, 7.6, low); return { x: p.x + Math.sin(a) * r, y: p.y + mix(.5, 1.9, low), z: p.z + Math.cos(a) * r, lx: p.x, ly: p.y + .75, lz: p.z, fov: mix(44, 50, low) };
+}
+/** Name plate of the car on screen: who (a word about them), name, car. Nothing given = no plate. */
+export function plate(box, p) { const k = p ? p.name + p.who : ''; if ((box.dataset.k || '') === k) return; box.dataset.k = k; box.hidden = !p; if (!p) return; const e = (n, t) => Object.assign(document.createElement(n), { textContent: t }); box.className = p.me ? 'me' : ''; box.replaceChildren(e('small', p.who), e('b', p.name), e('span', p.car)); void box.offsetWidth; box.classList.add('on'); }
+/** A cup for the first three. */
+export function cup(place) { if (!(place >= 0 && place < 3)) return ''; const [a, b, c] = [['#fff0b8', '#e2a51f', '#7a4d00'], ['#ffffff', '#aeb9c6', '#4d5764'], ['#ffd9b5', '#c27a3f', '#5e3010']][place]; return `<svg viewBox="0 0 120 130" role="img" aria-label="${['Gold', 'Silver', 'Bronze'][place]} trophy"><defs><linearGradient id="cupg${place}" x1="0" x2="1"><stop offset="0" stop-color="${c}"/><stop offset=".22" stop-color="${b}"/><stop offset=".4" stop-color="${a}"/><stop offset=".62" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><g fill="none" stroke="url(#cupg${place})" stroke-width="7"><path d="M32 24H14c0 24 8 34 24 38M88 24h18c0 24-8 34-24 38"/></g><path fill="url(#cupg${place})" d="M28 12h64c0 36-6 58-26 66v16h12l6 12H36l6-12h12V78C34 70 28 48 28 12z"/><path fill="#15181d" d="M30 106h60v16H30z"/><path fill="${b}" d="M42 111h36v6H42z"/><path fill="#fff" opacity=".5" d="M42 18h6c0 24 3 38 9 48-11-8-15-26-15-48z"/><text x="60" y="52" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-style="italic" font-size="30" fill="${c}">${place + 1}</text></svg>`; }
