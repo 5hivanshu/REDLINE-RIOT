@@ -31,6 +31,7 @@ export function createSave({ store, local = null, tell = () => {}, wait = 700 })
     export: () => JSON.stringify(pack(p, rev)),
     /** A file made by export. It is joined with what is here, so it can only add. */
     import(text) { const e = open(text); if (!e) return false; p = merge(p, e.data); rev = Math.max(rev, e.rev); S.touch(); return true; },
+    /** Another player's account on this browser: their profile instead of ours, nothing mixed. */ swap(data) { p = clean(data); S.touch(); return p; },
     /** Take over a profile from elsewhere (an account), joined with this one. */ join(data) { p = merge(p, data); S.touch(); return p; },
   }; return S;
 }
