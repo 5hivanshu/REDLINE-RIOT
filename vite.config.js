@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { pairs } from './server/pair.js';
 /** The physics engine comes with its 3 MB of WebAssembly written out as text inside the script. The build uses the real file from the same package instead: a fifth less to download, and compiled while it arrives. */
 const wasm = () => ({
   name: 'rapier-wasm', apply: 'build', enforce: 'pre',
@@ -11,4 +12,5 @@ const wasm = () => ({
   transformIndexHtml: { order: 'post', handler: (html, { bundle }) => { const f = Object.keys(bundle || {}).find(n => n.endsWith('.wasm')); return f ? [{ tag: 'link', attrs: { rel: 'preload', as: 'fetch', crossorigin: '', type: 'application/wasm', href: '/' + f }, injectTo: 'head' }] : []; } },
 });
 // Safari 15 and up; without this only iOS 16.4+ could start the game. The libraries get a file of their own: it stays in the browser's cache when only the game changes.
-export default { plugins: [wasm()], build: { target: ['es2022', 'safari15'], cssTarget: 'safari15', chunkSizeWarningLimit: 1000, rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'engine', test: /node_modules[\\/](three|@dimforge)[\\/]/ }] } } } } };
+const relay = { name: 'relay', configureServer: s => { pairs(s.httpServer, '/api/relay'); }, configurePreviewServer: s => { pairs(s.httpServer, '/api/relay'); } };
+export default { plugins: [wasm(), relay], build: { target: ['es2022', 'safari15'], cssTarget: 'safari15', chunkSizeWarningLimit: 1000, rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'engine', test: /node_modules[\\/](three|@dimforge)[\\/]/ }] } } } } };

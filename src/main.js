@@ -35,7 +35,7 @@ import { createBeat, looted, modeCall } from './modeCall.js';
 import { modeOf } from './modes/index.js'; import { standings } from './modes/grandPrix.js';
 import { createOnline } from './online.js'; import { createFriends } from './friends.js'; import { act, ACTS, cup, finishCam, foe, plate, portraitCam } from './ceremony.js'; import { createSave, idb } from './save.js'; import { award, levelOf, renew, unlock, wearable } from './progress.js'; import { createLedger } from './ledger.js'; import { RIVALS, complete, eventOf, fits, goalsOf, locked, nextEvent } from './career.js'; import { bannerOf, createHub, drawGain, titleText } from './hub.js'; import { portrait } from './portraits.js'; import { MINDS } from './bots.js';
 import { carsFor, cleanPlay, place, problem, raceOptions, suits as fitting, venues } from './modes/setup.js';
-import { iceServers } from './ice.js';
+import { iceServers } from './ice.js'; import { relayLine } from './relay.js';
 
 const $ = s => document.querySelector(s), el = (t, o = {}, ...k) => { const e = Object.assign(document.createElement(t), o); e.append(...k); return e; };
 const store = makeStore(), opts = cleanSettings(store.get('opts', null), store.get('gfx', null)); setCalm(opts.calm);
@@ -152,7 +152,7 @@ const net = createNet({
   quick(id, i) { const t = QUICK[i], p = net.players.find(p => p.id === id); if (!t || !p || opts.hush && id !== net.me) return; if (state === 'race' && $('#results').hidden) pop(`${p.cfg.name}: ${t}`); else { for (const e of [$('#talk'), $('#results .quick p')]) if (e) txt(e, `${p.cfg.name}: ${t}`); } },
   back() { if (state !== 'menu') toMenu(); },
   fail(t) { if (state !== 'menu') toMenu(); drawLobby([]); msg(t); },
-}, undefined, () => iceServers(import.meta.env.VITE_RELAY_URL));
+}, undefined, () => iceServers(import.meta.env.VITE_RELAY_URL), Object.assign((w, side) => relayLine(`${location.origin.replace(/^http/, 'ws')}/api/relay`, w, side), { only: new URLSearchParams(location.search).has('relay') })); // ?relay = never try direct play, for testing
 const QUICK = ['Good race!', 'Rematch?', 'Nice move!', 'Ready!', 'That was close!', 'Revenge incoming!'], here = () => net.players.filter(p => !p.away);
 /** This machine runs the bots and the rules from now on. old = who did before; the others get a moment to find us. */
 function helm(old) { if (!race || net.role !== 'host') return; race.mode?.hand(true); for (const c of race.cars) if (!c.local && (c.bot || c.id === old || old === undefined && !here().some(p => p.id === c.id))) race.adopt(c); }

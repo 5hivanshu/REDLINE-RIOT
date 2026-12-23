@@ -32,7 +32,7 @@ Friends connect directly to each other (WebRTC, through PeerJS). There is no gam
 
 - **No host migration.** The match state lives only in the host's browser, and guests are connected to the host, not to each other. Moving it would need a new connection between all guests in the middle of a match.
 - A host can cheat, because the host decides.
-- Some strict company or mobile networks block direct connections. For those, set up a relay: `VITE_RELAY_URL` in `.env.example`.
+- Some strict company or mobile networks block direct connections. Then the game goes through its own relay by itself (`api/relay.js`, runs with the site on Vercel, region in `vercel.json`).
 - The game asks PeerJS's free public service to introduce players. If that is down, rooms cannot open.
 
 ## Tested

@@ -25,7 +25,7 @@ Players connect directly to each other (WebRTC through PeerJS); one player's bro
 ## Limits
 
 - The host decides and could cheat.
-- Strict company or mobile networks can block direct connections. PeerJS's free relays no longer exist; set up your own with `VITE_RELAY_URL` (see `.env.example`).
+- Networks that block direct play: after 4 s the game goes through its own relay (`api/relay.js`, `server/pair.js`, `src/relay.js`). Vercel hangs up every 300 s; both dial again and unconfirmed messages are repeated, which can be felt for about a second. If the two reach different machines there, they dial again. The free plan has a monthly limit. `?relay` in the address skips direct play, for testing. `VITE_RELAY_URL` can add a TURN service instead.
 - PeerJS's free public service introduces the players. If it is down, no new rooms and no return after a failure.
 - Hidden tabs are slowed down by browsers. To try it alone, use two windows side by side.
 
