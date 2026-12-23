@@ -132,7 +132,7 @@ export function createRig(body, prof, shell, R, wheels, id, { color, paint, acce
   let k = 0, was = 0; const ease = { brake: 0, boost: 0, steer: 0, v: 0 };
   return {
     root, parts, lids, stance, time: prof.t, hue, busy: new Set(lids.map(l => l[0])), get k() { return k; }, /** Fire from the turbines. */ jets: parts.filter(p => p.hot),
-    /** When what locks, as shares of the opening: the sound follows the machine. */ cues: [...lids.map(([n]) => [when[n][1], 0]), ...parts.filter(p => !p.ram && (p.side ?? p.id ?? 1) !== -1).map(p => [p.t[1], p.wheel ? 1 : 2])].sort((a, b) => a[0] - b[0]),
+    /** When what locks, as shares of the opening: the sound follows the machine. */ cues: [...lids.map(([n]) => [when[n][1], 0]), ...parts.filter(p => !p.ram && !p.arc && (p.side ?? p.id ?? 1) !== -1).map(p => [p.t[1], p.wheel || p.set === 'sig' ? 1 : 2, p.set === 'sig' || p.set === 'own' ? p.t[0] : undefined])].sort((a, b) => a[0] - b[0]),
     /** t = 0 closed … 1 locked, ajar = lids lifted a little while the car charges, on = still opening. live = what the car is doing: { brake, boost, steer, v } 0..1. */
     set(t, dt, now, ajar = 0, on = true, power = 1, live = CALM) {
       k = cl(t); const e = on ? over : smooth, open = k > 0, visible = open || ajar > 0; if (!visible && !was) return; was = visible; root.visible = open; if (bays) bays.visible = visible; const f = 1 - Math.exp(-dt * 9); for (const n in ease) ease[n] += ((k > .97 ? live[n] || 0 : 0) - ease[n]) * f;

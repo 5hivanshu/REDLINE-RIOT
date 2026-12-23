@@ -104,7 +104,7 @@ export function buildCar(cfg, { lod = false, scraps = null, simple = false, env 
     /** Riot Mode and damage: follows the car's state, so it is right after a reset, a late packet or in a replay. */
     combat(c, dt, t) {
       if (!rig) return; const on = c.riot > 0 && !(c.out > 0); const pr = profileOf(cfg.body), all = stageTime(pr); if (c.out > 0) { if (dep) rig.hide(); dep = since = 0; step = ''; }
-      else if (on) { const real = RIOT.time - c.riot; since = abs(real - since) > .4 ? real : since + dt; /* right after a late packet too, and the same at any frame rate */ ({ step, k: dep } = stageAt(since, all)); } else { dep = max(0, dep - dt / .75); since = 0; step = ''; }
+      else if (on) { const real = c.since ?? RIOT.time - c.riot; since = c.since !== undefined || abs(real - since) > .4 ? real : since + dt; /* right after a late packet too, and the same at any frame rate */ ({ step, k: dep } = stageAt(since, all)); } else { dep = max(0, dep - dt / .75); since = 0; step = ''; }
       // The body itself: it squats under the pressure, then springs into its new stance.
       const S = rig.stance, sq2 = on && since < all * .3 ? sin(min(1, since / (all * .3)) * PI) : 0, a1 = cl((dep - .3) / .5), k1 = on ? (dep > .3 ? a1 >= 1 ? 1 : 1 + 2.6 * (a1 - 1) ** 3 + 1.6 * (a1 - 1) ** 2 : 0) : dep * dep * (3 - 2 * dep); st = k1; body.position.y = S.drop * k1 - sq2 * .045; body.rotation.x = S.rake * k1;
       for (const w of wheels) if (w.piv.parent === root) { const s = sign(w.x); w.piv.position.x = w.x + s * S.track * k1; w.piv.rotation.z = s * S.camber * k1; w.piv.scale.x = 1 + (S.wide - 1) * k1; }

@@ -1,17 +1,19 @@
 // All sound is synthesised: engines (voices.js), wind, tyres, blasts and a phonk loop. No audio files.
 import { VOICES, renderEngine, spin } from './voices.js';
-let tint, mood = {}, ac, out, comp, master, world, enW, enM, fxW, fxM, muM, echo, skid, gravel, wind, jet, music, on = true, step = 0, next = 0, noise, timer;
+let tint, mood = {}, ac, out, comp, master, world, enW, enM, fxW, fxM, muM, trW, uiM, echo, skid, gravel, wind, jet, music, on = true, step = 0, next = 0, noise, timer;
 const cl = (v, a, b) => Math.min(b, Math.max(a, v));
 const G = (v, to = master) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
 const O = (type, f, to) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
 const F = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
 const N = to => { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(to); s.start(); return s; };
 
-const vol = { all: 1, engine: 1, effects: 1, music: 1, voice: 1 }, held = new Set();
+const vol = { all: 1, engine: 1, effects: 1, music: 1, voice: 1, trans: 1, ui: 1 }, held = new Set();
 /** Freeze all sound for a reason (paused, tab hidden); it goes on where it was once every reason is gone. */
 export function hold(why, v) { held[v ? 'add' : 'delete'](why); if (v) globalThis.speechSynthesis?.cancel(); if (ac) held.size ? ac.suspend() : ac.resume(); }
 /** Volumes 0..1 and mute, faded so nothing clicks. */
-export function levels(v, mute) { Object.assign(vol, v); on = !mute; if (!on) globalThis.speechSynthesis?.cancel(); if (!ac) return; for (const [g, x] of [[master, on ? .75 * vol.all : 0], [enW, vol.engine], [enM, vol.engine], [fxW, vol.effects], [fxM, vol.effects], [muM, vol.music]]) g.gain.setTargetAtTime(x, ac.currentTime, .05); }
+export function levels(v, mute, small = false) { Object.assign(vol, v); on = !mute; tight = small; squeeze(); if (!on) globalThis.speechSynthesis?.cancel(); if (!ac) return; for (const [g, x] of [[master, on ? .75 * vol.all : 0], [enW, vol.engine], [enM, vol.engine], [fxW, vol.effects], [fxM, vol.effects], [muM, vol.music], [trW, vol.trans], [uiM, vol.ui]]) g.gain.setTargetAtTime(x, ac.currentTime, .05); }
+/** Reduced range: loud things come down to meet the quiet ones. */
+let tight = false; const squeeze = () => { if (!comp) return; const t = ac.currentTime; comp.threshold.setTargetAtTime(tight ? -34 : -12, t, .1); comp.ratio.setTargetAtTime(tight ? 14 : 6, t, .1); };
 /** Browsers only allow sound after a click or key press, so call this from one. */
 export function unlock() {
   if (ac) { if (ac.state !== 'running' && !held.size) ac.resume(); /* Safari also has 'interrupted', after a call */ return; }
@@ -21,7 +23,7 @@ export function unlock() {
   noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // Everything out on the road goes through `world`, so tunnels and city walls can echo it.
   world = G(1); const conv = ac.createConvolver(), ir = ac.createBuffer(2, ac.sampleRate * .9, ac.sampleRate); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3; } conv.buffer = ir; echo = G(0, conv); world.connect(echo); conv.connect(master);
-  enW = G(vol.engine, world); enM = G(vol.engine); fxW = G(vol.effects, world); fxM = G(vol.effects); muM = G(vol.music);
+  enW = G(vol.engine, world); enM = G(vol.engine); fxW = G(vol.effects, world); fxM = G(vol.effects); muM = G(vol.music); trW = G(vol.trans, world); uiM = G(vol.ui); squeeze();
   const loop = (...f) => { const g = G(0, fxW), fs = f.map(([t, hz, q]) => { const b = F(t, hz, q, g); N(b); return b; }); return { g, fs }; };
   skid = loop(['bandpass', 1150, 14], ['bandpass', 1720, 11], ['bandpass', 2600, 3]); gravel = loop(['lowpass', 260, 1], ['bandpass', 1400, .7]); wind = loop(['bandpass', 500, .7]); jet = loop(['lowpass', 420, 1.5], ['bandpass', 1500, .8]); jet.o = O('sawtooth', 55, F('lowpass', 160, 1, jet.g));
   tint = F('lowpass', 20000, .7, muM); music = G(.3, tint); timer = setInterval(sched, 60);
@@ -81,6 +83,8 @@ function sweep(type, f0, f1, q, a, d, v, t = ac.currentTime, to = fxW) { const g
 /** Exhaust backfire: a dry crack with some pipe behind it. */
 /** Building blocks for combatAudio.js; null until sound is allowed or while it is off. */
 export const kit = () => ac && on ? { ac, G, O, F, N, tone, hiss, sweep, fxW, fxM } : null;
+/** The same tools, but everything goes to the volume for transformations. */
+export const kitT = () => { const k = kit(); return k && { ...k, fxW: trW, fxM: trW, tone: (a, b, c, d, v, t, to = trW) => tone(a, b, c, d, v, t, to), hiss: (a, b, c, d, t, to = trW) => hiss(a, b, c, d, t, to), sweep: (a, b, c, d, e, f, g, t, to = trW) => sweep(a, b, c, d, e, f, g, t, to) }; };
 const crack = (v, t, hz) => { if (v < .01) return; sweep('highpass', 2400, 900, .7, .001, .035, v, t); sweep('bandpass', hz * 5, hz * 1.5, 1.2, .001, .1, v * 1.5, t); tone('triangle', hz * 1.6, hz * .5, .07, v * .7, t, fxW); };
 const blow = (v, d) => { sweep('bandpass', 5200, 1500, 2.5, .008, d, v * 2); sweep('highpass', 6000, 3000, .7, .01, d * .6, v); };
 export const sfx = (k, v = 1) => {
@@ -101,7 +105,7 @@ export const sfx = (k, v = 1) => {
     tick: () => { tone('square', 1320, 1240, .045, .13 * v); tone('sine', 190, 90, .07, .5 * v, undefined, fxW); }, alarm: () => [0, .16, .32].forEach(d => tone('sawtooth', 620, 470, .13, .13 * v, ac.currentTime + d)), pass: () => { sweep('bandpass', 700, 3600, 1.4, .01, .16, .7 * v); tone('triangle', 990, 520, .18, .2 * v); hiss('lowpass', 800, .12, .5 * v); },
     infect: () => { tone('sawtooth', 190, 62, .7, .16 * v, undefined, fxW); tone('sawtooth', 201, 58, .7, .14 * v, undefined, fxW); sweep('bandpass', 300, 1500, 5, .1, .6, .7 * v); }, sting: () => { [220, 261.6, 311.1].forEach(f => tone('sawtooth', f, f * .995, .8, .075 * v, undefined, fxW)); tone('sine', 82, 38, .9, .7 * v, undefined, fxW); }, warn: () => [0, .22].forEach(d => tone('square', 330, 300, .16, .12 * v, ac.currentTime + d)),
     roll: () => { for (let i = 0; i < 9; i++) tone('triangle', 520 + i * 70, 500 + i * 70, .06, .13 * v, ac.currentTime + i * i * .035); }, siren: () => { tone('triangle', 640, 1180, .55, .11 * v); tone('triangle', 1180, 640, .6, .11 * v, ac.currentTime + .55); }, stomp: () => { tone('sine', 62, 28, .34, .8 * v, undefined, fxW); hiss('lowpass', 260, .12, .35 * v); },
-    drop: () => tone('sine', 700, 220, .25, .2), click: () => tone('triangle', 900, 1300, .05, .08), win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone('sawtooth', f, f, .3, .12, ac.currentTime + i * .1)),
+    drop: () => tone('sine', 700, 220, .25, .2), click: () => tone('triangle', 900, 1300, .05, .08, undefined, uiM), win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone('sawtooth', f, f, .3, .12, ac.currentTime + i * .1)),
   }; S[k]?.();
 };
 // Phonk: 140bpm, minor cowbell riff over a gliding 808.

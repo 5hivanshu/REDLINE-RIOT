@@ -38,6 +38,7 @@
     <p id="msg" role="status"></p>
   </section>
   <nav id="nav" aria-label="Game"><button data-t="career">Career</button><button data-t="collection">Collection</button><button data-t="friends">Friends</button><button data-t="profile" class="me"><i></i><span><b></b><small></small></span><em></em></button></nav>
+  <div id="views" role="toolbar" aria-label="Look at the car"></div>
   <div id="card" aria-live="polite"></div>
   <section id="garage" aria-label="Garage">
     <nav id="tabs" role="tablist"></nav><div id="panel"></div>
@@ -61,10 +62,11 @@
     <button data-k="drift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21c0-4 5-4 5-8s-4-4-3-10M14 21c0-4 5-4 5-8s-4-4-3-10"/></svg><span>Drift</span></button><button data-k="nitro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 14h6l-1 8 9-13h-6z"/></svg><span>Nitro</span></button></div>
   </div>
 </div>
-<div id="big"></div><aside id="tip" hidden></aside><div id="reel"><b>Moment of the Match</b><span><button id="angle">Angle: Film</button><button id="rec" hidden>Save as video</button><button id="skip">Skip</button></span></div>
+<div id="ult" hidden></div><section id="photo" aria-label="Photo mode" hidden></section><div id="big"></div><aside id="tip" hidden></aside><div id="reel"><b>Moment of the Match</b><span><button id="snap">Photo</button><button id="angle">Angle: Film</button><button id="rec" hidden>Save as video</button><button id="skip">Skip</button></span></div>
 <section id="results" hidden><h2></h2><p id="skillsum"></p><p id="votes" role="status" hidden></p><ol></ol><div id="gain" hidden></div><div id="awards" hidden></div><div id="fight"></div><button id="clip" hidden></button><div class="row"><button id="again" class="big">Race again</button><button id="other">Other mode</button><button id="room" hidden>Back to lobby</button><button id="quit">Back to garage</button></div></section>
 <aside id="opts"><button id="snd" aria-pressed="true">Sound on</button><button id="gfx" aria-haspopup="dialog"></button><button id="crb">Credits</button></aside>
-<dialog id="pause" aria-labelledby="pzh"><h2 id="pzh">Paused</h2><p>The online race goes on while this is open.</p><button data-p="resume" class="big">Resume</button><button data-p="restart">Restart race</button><div class="row"><button data-p="controls">Controls</button><button data-p="graphics">Graphics</button><button data-p="sound">Sound</button></div><button data-p="garage">Back to garage</button></dialog>
+<dialog id="pause" aria-labelledby="pzh"><h2 id="pzh">Paused</h2><p>The online race goes on while this is open.</p><button data-p="resume" class="big">Resume</button><button data-p="restart">Restart race</button><div class="row"><button data-p="controls">Controls</button><button data-p="graphics">Graphics</button><button data-p="sound">Sound</button></div><button data-p="photo">Photo mode</button><button data-p="garage">Back to garage</button></dialog>
+<dialog id="cmp" aria-label="Compare two cars"></dialog>
 <dialog id="set" aria-label="Settings"><nav id="settabs" role="tablist"></nav><div id="setbody"></div><form method="dialog"><button class="big">Done</button></form></dialog>
 <dialog id="modes" aria-label="Game modes"><div class="mlist" role="radiogroup" aria-label="Game mode"></div><div class="mview"></div></dialog>
 <dialog id="hub" aria-label="Career, collection and profile"><nav id="hubtabs" role="tablist"></nav><div id="hubbody"></div></dialog>
