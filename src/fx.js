@@ -123,14 +123,14 @@ const hazeC = new THREE.Color();
 
 const CAP = 2200;
 export function makeFx(scene) {
-  const pos = new Float32Array(CAP * 3), col = new Float32Array(CAP * 4), siz = new Float32Array(CAP * 3), P = Array.from({ length: CAP }, () => ({ life: 0 })); let head = 0, dim = 1, share = 1;
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 3));
+  const pos = new Float32Array(CAP * 3), col = new Float32Array(CAP * 4), siz = new Float32Array(CAP * 3), vel = new Float32Array(CAP * 3), eyeV = new THREE.Vector3(), eyeP = new THREE.Vector3(), P = Array.from({ length: CAP }, () => ({ life: 0 })); let head = 0, dim = 1, share = 1;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 3)); g.setAttribute('pv', new THREE.BufferAttribute(vel, 3));
   // Premultiplied blending: alpha 0 adds light (sparks), alpha 1 covers (smoke). ps = size, seed (seed 0 = plain dot), age 0..1 (+2 = burning: white hot, then red, then soot)
-  const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 }, uSun: { value: SUN }, uDim: { value: 1 }, uN },
-    vertexShader: 'attribute vec4 pc; attribute vec3 ps; varying vec4 vC; varying float vS,vA,vH; varying vec3 vL; uniform float uH; uniform vec3 uSun; void main(){ vC=pc; vS=ps.y; vH=step(1.5,ps.z); vA=ps.z-2.*vH; vL=mat3(viewMatrix)*uSun; vec4 p=modelViewMatrix*vec4(position+vec3(0.,step(.001,pc.a)*ps.x*.4,0.),1.); /* smoke stands on the road instead of being sliced by it */ gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.5,ps.x*uH/max(.1,-p.z)); vC*=smoothstep(1.4,4.6+min(3.,ps.x)+vH*3.,-p.z); /* fire right before the lens would hide the road */ }',
-    fragmentShader: `varying vec4 vC; varying float vS,vA,vH; varying vec3 vL; uniform float uDim;
+  const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 }, uV: { value: eyeV }, uAs: { value: 1.6 }, uSun: { value: SUN }, uDim: { value: 1 }, uN },
+    vertexShader: 'attribute vec4 pc; attribute vec3 ps,pv; varying vec4 vC; varying float vS,vA,vH; varying vec3 vL,vK; uniform float uH,uAs; uniform vec3 uSun,uV; void main(){ vC=pc; vS=ps.y; vH=step(1.5,ps.z); vA=ps.z-2.*vH; vL=mat3(viewMatrix)*uSun; vec4 p=modelViewMatrix*vec4(position+vec3(0.,step(.001,pc.a)*ps.x*.4,0.),1.); /* smoke stands on the road instead of being sliced by it */ gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.5,ps.x*uH/max(.1,-p.z)); vK=vec3(1.,0.,1.); if(ps.y<=0.&&ps.x<.3){ vec4 e=projectionMatrix*(p-vec4(mat3(viewMatrix)*(pv-uV)*.011,0.)); vec2 l=(gl_Position.xy/max(.1,gl_Position.w)-e.xy/max(.1,e.w))*vec2(uAs,1.); float n=length(l),k=1.+min(7.,n*uH*.5/max(1.,gl_PointSize)); vK=vec3(l/max(n,1e-5),k); gl_PointSize=min(uH*.25,gl_PointSize*k*.8); } /* a spark is a line as long as it flies during one picture */ vC*=smoothstep(1.4,4.6+min(3.,ps.x)+vH*3.,-p.z); /* fire right before the lens would hide the road */ }',
+    fragmentShader: `varying vec4 vC; varying float vS,vA,vH; varying vec3 vL,vK; uniform float uDim;
       uniform sampler2D uN; // baked noise: one look-up, since blasts pile many billows on each other
-      void main(){ vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; float d=length(q); if(d>1.) discard; if(vS<=0.){ float a=smoothstep(1.,.15,d); gl_FragColor=vec4(vC.rgb*a,vC.a*a); return; }
+      void main(){ vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; float d=length(q); if(d>1.) discard; if(vS<=0.){ float e=length(vec2(dot(q,vK.xy),dot(q,vec2(-vK.y,vK.x))*vK.z)),a=smoothstep(1.,.1,e); a*=mix(1.,a*(.55+.45*dot(q,vK.xy)),step(1.01,vK.z)); gl_FragColor=vec4(vC.rgb*a,vC.a*a); return; }
         // A billow: a lumpy ball whose edge frays with age, lit from the sun's side so it has a bright and a dark face.
         float an=vS*9.+vA*(vS-.6)*1.6,c=cos(an),s=sin(an); vec2 r=mat2(c,s,-s,c)*q; float n=(texture2D(uN,r*(.13+.05*vA)+vS*vec2(3.,7.)).r-.47)*1.7+.5,a=smoothstep(0.,.42,1.-d+(n-.55)*(.9+vA*.5))*smoothstep(1.,.72,d); vec3 N=normalize(vec3(q,sqrt(max(0.,1.-d*d))+.15));
         float lt=.34+.95*clamp(dot(N,vL)*.5+.42+(n-.5)*1.3,0.,1.);
@@ -215,11 +215,11 @@ export function makeFx(scene) {
       sg.attributes.position.needsUpdate = sg.attributes.color.needsUpdate = true;
     },
     reset() { sp.fill(0); sg.attributes.position.needsUpdate = true; tracks.clear(); for (const p of P) p.life = 0; siz.fill(0); api.items(null, 0, 0); },
-    update(dt, h) {
-      pts.material.uniforms.uH.value = h;
+    update(dt, h, cam) {
+      pts.material.uniforms.uH.value = h; if (cam && dt > 0) { eyeV.copy(cam.position).sub(eyeP).divideScalar(dt); if (eyeV.lengthSq() > 2e4) eyeV.set(0, 0, 0); eyeP.copy(cam.position); pts.material.uniforms.uAs.value = cam.aspect; }
       for (const e of rings) if (e.t > 0) { e.t -= dt; const q = 1 - Math.max(0, e.t) / e.d, k = e.inward ? 1 - q : q; e.m.scale.setScalar(.3 + e.r * (1 - (1 - k) ** 2)); e.m.material.uniforms.uK.value = e.inward ? q * (1 - q) * 2 : 1 - q; if (e.t <= 0) e.m.visible = false; }
-      for (let i = 0; i < CAP; i++) { const p = P[i]; if (p.life <= 0) { if (siz[i * 3]) siz[i * 3] = 0; continue; } p.life -= dt; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const q = Math.max(0, p.life / p.max), f = Math.min(1, q * 1.6), m = p.a && p.a < 1 ? p.a : 1; pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; const j = i * 4; col[j] = p.r * f * m; col[j + 1] = p.gn * f * m; col[j + 2] = p.b * f * m; col[j + 3] = p.a * f; siz[i * 3] = Math.max(.02, p.s + p.grow * (1 - q * q)); /* bursts out, then slows */ siz[i * 3 + 1] = p.seed; siz[i * 3 + 2] = 1 - q + p.heat; }
-      g.attributes.position.needsUpdate = g.attributes.pc.needsUpdate = g.attributes.ps.needsUpdate = true;
+      for (let i = 0; i < CAP; i++) { const p = P[i]; if (p.life <= 0) { if (siz[i * 3]) siz[i * 3] = 0; continue; } p.life -= dt; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const q = Math.max(0, p.life / p.max), f = Math.min(1, q * 1.6), m = p.a && p.a < 1 ? p.a : 1; pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; vel[i * 3] = p.vx; vel[i * 3 + 1] = p.vy; vel[i * 3 + 2] = p.vz; const j = i * 4; col[j] = p.r * f * m; col[j + 1] = p.gn * f * m; col[j + 2] = p.b * f * m; col[j + 3] = p.a * f; siz[i * 3] = Math.max(.02, p.s + p.grow * (1 - q * q)); /* bursts out, then slows */ siz[i * 3 + 1] = p.seed; siz[i * 3 + 2] = 1 - q + p.heat; }
+      g.attributes.position.needsUpdate = g.attributes.pc.needsUpdate = g.attributes.ps.needsUpdate = g.attributes.pv.needsUpdate = true;
     },
   }; return api;
 }
