@@ -1,0 +1,89 @@
+.gridAction{display:none}
+@media (orientation:landscape) and (max-height:560px) and (min-width:540px){
+ body #menu[data-page]{
+  --l:max(18px,env(safe-area-inset-left));--r:max(18px,env(safe-area-inset-right));
+  --b:max(14px,env(safe-area-inset-bottom));--t:max(6px,env(safe-area-inset-top));
+  --rail:clamp(210px,32vw,330px);
+  display:block;overflow:hidden;padding:0;pointer-events:none;
+ }
+ #menu[data-page]::before{background:linear-gradient(90deg,#07080bf5,#090b11d9 25%,transparent 59%),linear-gradient(#07090deb,transparent 30% 65%,#070910ed)}
+ #menu[data-page] h1{position:absolute;top:var(--t);left:var(--l);font:italic 700 clamp(20px,3.6vw,32px)/42px var(--f);letter-spacing:-.03em;text-transform:uppercase}
+ #menu[data-page] h1:after{display:none}
+ #menu[data-page] #nav{position:absolute;inset:var(--t) calc(var(--r) + 50px) auto auto;display:flex;width:auto;height:42px;gap:1vw;align-items:center}
+ #menu[data-page] #nav button,#menu[data-page] .gridAction{
+  background:none;clip-path:none;box-shadow:none;padding:0 .7vw;
+  font:600 clamp(14px,2.2vw,18px)/1 var(--f);height:42px;
+  color:white;pointer-events:auto
+ }
+ #menu[data-page] #nav button:focus-visible,#menu[data-page] .gridAction:focus-visible{outline:2px solid white;outline-offset:-2px}
+ #menu[data-page] #nav button small,#menu[data-page] #nav .me i{display:none}
+ #menu[data-page] #nav button.me{display:flex;align-items:center;background:transparent!important;gap:7px;border-left:1px solid #ffffff40;padding-left:1.5vw;max-width:20vw}
+ #menu[data-page] #nav .me b{font-size:16px;max-width:12vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #menu[data-page] #nav .me em{font:italic 700 17px var(--f);color:#ff5055}
+ #menu[data-page] #gridMore{display:block;position:absolute;top:var(--t);right:var(--r);width:44px;letter-spacing:2px}
+ body #opts:not(.gridOpen){display:none}
+ body:not(.racing) #opts.gridOpen{display:grid;top:55px;right:max(16px,env(safe-area-inset-right));padding:8px;background:#11141b;max-height:72vh;overflow:auto;touch-action:pan-y}
+ body #menu[data-page] #play,body #menu[data-page] #garage{
+  position:absolute;inset:calc(var(--t) + 52px) auto var(--b) var(--l);
+  width:var(--rail);height:auto;max-height:none;min-height:0;padding:0;
+  background:none;border:0;box-shadow:none;clip-path:none;overflow:auto;
+  display:flex;flex-direction:column;gap:6px;pointer-events:auto;touch-action:pan-y
+ }
+ #menu[data-page] #play>*{flex-shrink:0}
+ #menu[data-page] #play:before,#menu[data-page] #play:after{display:none}
+ #menu[data-page] #play #home:not([hidden]){display:grid;order:5;gap:5px;margin-top:auto}
+ #menu[data-page] #play #modebtn,#menu[data-page] #gridTracks{
+  display:flex;align-items:center;gap:10px;height:clamp(43px,14vh,68px);width:100%;text-align:left;
+  background:#171b22bf;clip-path:none;border-left:3px solid #ff303c;box-shadow:none;padding:0 8px 0 0
+ }
+ #menu[data-page] #modebtn i{width:30%;height:100%;flex:none}
+ #menu[data-page] #modebtn b{font:italic 700 clamp(18px,3vw,26px)/1 var(--f)}
+ #menu[data-page] #modebtn small,#menu[data-page] #modebtn em{display:none}
+ #menu[data-page] #gridTracks{border:0;border-bottom:1px solid #ffffff38;background:none;color:#bbbfc8;padding:0}
+ #menu[data-page] #gridTracks span{color:white;font-size:clamp(16px,2.5vw,21px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #menu[data-page] :is(#gridTracks,#modebtn):after{content:'›';color:white;font:500 22px var(--f);margin-left:auto}
+ #menu[data-page] #play #solo{padding:0 14px;height:clamp(47px,15vh,72px);background:#ec1e2e;box-shadow:none;font:italic 700 clamp(24px,4vw,36px)/1 var(--f);text-transform:uppercase}
+ #menu[data-page] #gridMulti,#menu[data-page] #gridGarage,#menu[data-page] #gridBack{display:block;background:#151922e6;border:1px solid #ffffff40;text-transform:uppercase;letter-spacing:.05em}
+ #menu[data-page] #gridGarage,#menu[data-page] #gridBack{position:absolute;bottom:var(--b);right:var(--r);padding:0 18px}
+ #menu[data-page] #gridBack{display:none}
+ #menu[data-page] #card{position:absolute;inset:auto calc(var(--r) + 115px) var(--b) calc(var(--l) + var(--rail) + 12px);width:auto;text-align:right;background:none;pointer-events:none;padding:0;border:none}
+ #menu[data-page] #card h2{display:block;text-align:right;font:italic 700 clamp(22px,4vw,40px)/42px var(--f);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-shadow:0 2px 8px black}
+ #menu[data-page] #card :is(h2 svg,p,dl),#menu[data-page]:not([data-page=garage]) :is(#views,#garage),#menu[data-page=garage] :is(#play,#card,#gridGarage),#menu[data-page=tracks] :is(#modebtn,#gridTracks,#home,#gridGarage),#menu[data-page=rooms] :is(#modebtn,#gridTracks,#gridMulti,#solo,#gridGarage),#menu[data-page]:not([data-page=rooms]) #home :is(.pair,#joinf),body:not(.inroom) #menu[data-page]:not([data-page=tracks]) :is(#arenas,#risk),.inroom #menu[data-page] #gridTracks{display:none!important}
+ body #menu[data-page=garage] #garage,body #menu[data-page=tracks] #play,.inroom #menu[data-page] #play{background:#0d1017ed;padding:8px;width:clamp(238px,37vw,400px)}
+ #menu[data-page=rooms] #play #home{margin:0;gap:10px}
+ #menu[data-page=rooms] #home:before{content:'Play with friends';font:italic 700 26px var(--f)}
+ #menu[data-page=rooms] #home .pair{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+ #menu[data-page=rooms] #play #home :is(button,input){padding:8px 4px;font-size:17px;min-height:44px}
+ #menu[data-page] #msg{order:4;font-size:15px}
+ #menu[data-page=garage] #panel{overflow:auto;flex:1;min-height:0;touch-action:pan-y}
+ #menu[data-page=garage] #views{position:absolute;inset:auto var(--r) var(--b) 42%;margin:0 0 0 10px;display:grid;gap:4px;width:auto;pointer-events:auto}
+ #menu[data-page=garage] #views>div{display:flex;gap:3px}
+ #menu[data-page=garage] #views button{font-size:clamp(13px,2vw,17px);padding:6px 2px;flex:1;min-height:34px}
+ #menu:is([data-page=rooms],[data-page=tracks],[data-page=garage]) #gridBack{display:block}
+ #menu[data-page=garage] #gridBack{bottom:auto;top:calc(var(--t) + 48px)}
+ #menu[data-page=garage] #tabs button{font-size:15px;padding:7px 3px}
+ #menu[data-page=tracks] #arenas,.inroom #menu[data-page] #arenas{overflow:visible}
+ .inroom #menu[data-page] #lobby{order:-3}
+ #menu[data-page] #nav{pointer-events:auto}
+ #menu[data-page] #play #solo:after{transform:none;animation:none;content:"";position:absolute;inset:0 8px 0 auto;width:25%;background:repeating-linear-gradient(115deg,transparent 0 8px,#fff4 8px 12px);clip-path:polygon(50% 0,100% 0,100% 100%,0 100%)}
+ #menu[data-page] #play #joinf{grid-template-columns:minmax(0,1fr) 56px}
+ #menu[data-page] #play #joinf input{min-width:0;width:100%}
+ #menu[data-page] #gridGarage:before{content:'//';margin-right:6px;color:#ff404a;font-style:italic}
+ #menu[data-page] #card{right:calc(var(--r) + 132px)}
+ #menu[data-page=garage] #garage{width:min(38vw,390px)}
+ #menu[data-page=garage] #panel .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #menu[data-page] #home>p{display:none}
+ #menu[data-page] #gridTracks{min-height:40px}
+ #menu[data-page=rooms] #play #joinf button{min-width:50px}
+ @media(max-width:660px){
+  #menu[data-page] #nav button{padding-inline:3px}
+  #menu[data-page] #nav button.me{max-width:14vw}
+  #menu[data-page] #nav .me b{max-width:7vw}
+  #menu[data-page=garage] #tabs{overflow-x:auto}
+  #menu[data-page=garage] #views button{font-size:12px}
+ }
+ @media(max-height:320px){
+  #menu[data-page] #play{gap:3px}
+  #menu[data-page] #play #home{gap:3px}
+ }
+}
