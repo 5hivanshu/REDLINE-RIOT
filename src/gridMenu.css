@@ -65,7 +65,7 @@
  #menu[data-page=tracks] #arenas,.inroom #menu[data-page] #arenas{overflow:visible}
  .inroom #menu[data-page] #lobby{order:-3}
  #menu[data-page] #nav{pointer-events:auto}
- #menu[data-page] #play #solo:after{content:"";position:absolute;inset:0 8px 0 auto;width:25%;background:repeating-linear-gradient(115deg,transparent 0 8px,#fff4 8px 12px);clip-path:polygon(50% 0,100% 0,100% 100%,0 100%)}
+ #menu[data-page] #play #solo:after{transform:none;animation:none;content:"";position:absolute;inset:0 8px 0 auto;width:25%;background:repeating-linear-gradient(115deg,transparent 0 8px,#fff4 8px 12px);clip-path:polygon(50% 0,100% 0,100% 100%,0 100%)}
  #menu[data-page] #play #joinf{grid-template-columns:minmax(0,1fr) 56px}
  #menu[data-page] #play #joinf input{min-width:0;width:100%}
  #menu[data-page] #gridGarage:before{content:'//';margin-right:6px;color:#ff404a;font-style:italic}
