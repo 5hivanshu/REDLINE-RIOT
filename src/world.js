@@ -112,7 +112,7 @@ export function createWorld(scene, renderer, quality) {
       const { at, col } = q, A = q.m.instanceMatrix, B = q.m.instanceColor, near = (q.near * reach) ** 2, far = (q.near ? q.far : q.far * reach * (lite ? 1 : farK)) ** 2, back = q.cs ? lite ? -20 : -SB : -9; let n = 0;
       for (let i = 0; i < q.n; i++) { const o = i * 16, dx = at[o + 12] - p.x, dz = at[o + 14] - p.z, d = dx * dx + dz * dz; if (d >= far || d < near) continue; if (!all) { const a = dx * fx + dz * fz; if (a < back || abs(dx * fz - dz * fx) > a * 2.4 + 50) continue; }
         for (let k = 0; k < 16; k++) A.array[n * 16 + k] = at[o + k]; if (col) for (let k = 0; k < 3; k++) B.array[n * 3 + k] = col[i * 3 + k]; n++; }
-      q.m.count = n; for (const [a, k] of [[A, 16], [B, 3]]) if (a && n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
+      q.m.count = n; q.m.visible = n > 0; for (const [a, k] of [[A, 16], [B, 3]]) if (a && n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
     }
   }
   /** Sweep [[lateral, height]...] along the lap. uv = (metres across, metres along). */

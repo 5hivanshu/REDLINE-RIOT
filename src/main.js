@@ -81,13 +81,13 @@ let maxPr = budget(), pr = maxPr, refit = false, area = innerWidth * innerHeight
 let gpuMs = 0, gpuAvg = 0, hz = 60, gaps = [], called = 0, even = 0, pilot = null; const clocked = gpuClock(renderer.getContext(), (ms, at) => { gpuMs = ms; gpuAvg = gpuAvg ? gpuAvg + (ms - gpuAvg) * .05 : ms; perf.gpu(ms, at); }), fly = () => { const was = store.get('pilot', null); pilot = clocked.ok && !lite && auto() ? makePilot(fit, low, was?.q === quality && Date.now() - was.t < 6048e5 ? Math.max(0, was.s - 1) : quality < 2 ? 4 : 0) : null; }; fly();
 const view = $('#gl'); // measured, not taken from the window: Safari reports the old window size for a moment after turning the phone
 function resize() { const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight; if (Math.abs(w * h / area - 1) > .1) { area = w * h; maxPr = budget(); } pr = Math.max(Math.min(lite ? .6 : .85, prof.least, maxPr), maxPr * fit.k); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.resize(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); fitHud(opts.hud); }
-const refresh0 = () => { refit = true; if (scrollX || scrollY) scrollTo(0, 0); }; for (const n of ['resize', 'orientationchange', 'pageshow']) addEventListener(n, refresh0); globalThis.visualViewport?.addEventListener('resize', refresh0); new ResizeObserver(refresh0).observe(view); if (ios) addEventListener('focusout', () => setTimeout(refresh0, 80)); /* the keyboard leaves the page pushed up */ resize(); const suit = () => { const c = pilot && fit.cut || 0; post.eco = fit.eco; if (lite) world.reach = fit.reach; world.trim(c); fx.share = prof.part * (c >= 4 ? .7 : 1); }; suit(); post.glow = prof.bloom;
+const refresh0 = () => { refit = true; if (scrollX || scrollY) scrollTo(0, 0); }; for (const n of ['resize', 'orientationchange', 'pageshow']) addEventListener(n, refresh0); globalThis.visualViewport?.addEventListener('resize', refresh0); new ResizeObserver(refresh0).observe(view); if (ios) addEventListener('focusout', () => setTimeout(refresh0, 80)); /* the keyboard leaves the page pushed up */ resize(); const suit = () => { const c = pilot && fit.cut || 0; post.eco = fit.eco; post.glow = prof.bloom && !(lite && fit.reach <= .5); /* the glow is eleven passes: the last thing a weak phone gives up */ if (lite) world.reach = fit.reach; world.trim(c); fx.share = prof.part * (c >= 4 ? .7 : 1); }; suit();
 let rebuild = false;
 /** Take over a new picture setting on the spot. The scenery itself is rebuilt only in the garage, never under a running race. */
 function picture() {
   if (coarse && lite === (opts.gfx === 'high' || opts.gfx === 'ultra')) { if (state === 'menu' && !net.role) location.reload(); return; } // phones: these two need the other build of the whole game
   prof = PROFILES[opts.gfx] || suits; const q = quality; quality = prof.q; if (world.detail(prof)) rebuild = true; if (q !== quality) { post.dispose(); post = makePost(renderer, scene, cam, quality); }
-  if (auto()) Object.assign(fit, { eco: lite ? 2 : 0, k: 1 }, lite && { reach: 1 }); manual(); tune = makeTuner(fit, low); fly(); frames = 0; acc = []; post.glow = prof.bloom; maxPr = budget(); suit(); refit = true; if (state === 'menu' && rebuild) setArena(arena);
+  if (auto()) Object.assign(fit, { eco: lite ? 2 : 0, k: 1 }, lite && { reach: 1 }); manual(); tune = makeTuner(fit, low); fly(); frames = 0; acc = []; maxPr = budget(); suit(); refit = true; if (state === 'menu' && rebuild) setArena(arena);
 }
 
 /* ---------- state ---------- */
@@ -234,7 +234,7 @@ const flow = createFlow(), nf = n => Math.round(n).toLocaleString('en-US'); let 
 /** The running skill chain, or the points just banked. */
 function drawFlow(dt) {
   const got = flow.tick(dt, mine, race.cars, world.track.wrap, race.live && !mine.finish); if (got) { won = got; wonT = 1.5; race.riot.chain(mine, got); au.sfx('bank', Math.min(1, got / 4000)); } wonT -= dt; const e = $('#flow'), on = flow.pts > 25; e.hidden = !on && wonT <= 0; e.classList.toggle('won', !on); if (e.hidden) return;
-  e.children[0].textContent = on ? flow.name : 'Banked'; e.children[1].textContent = on ? nf(flow.pts) : `+${nf(won)}`; e.children[2].textContent = on ? `×${flow.mult}` : ''; e.children[3].style.transform = `scaleX(${on ? cl(flow.t / 2.6, 0, 1) : 0})`;
+  txt(e.children[0], on ? flow.name : 'Banked'); txt(e.children[1], on ? nf(flow.pts) : `+${nf(won)}`); txt(e.children[2], on ? `×${flow.mult}` : ''); e.children[3].style.transform = `scaleX(${on ? cl(flow.t / 2.6, 0, 1) : 0})`;
 }
 const ORD = ['st', 'nd', 'rd', 'th', 'th', 'th'];
 function pop(t, k = '') { const p = el('div', { className: k, textContent: t }); $('#pops').append(p); setTimeout(() => p.remove(), 1700); while ($('#pops').children.length > 3) $('#pops').firstChild.remove(); return p; }
@@ -540,7 +540,7 @@ function frame(now) {
   const cap = opts.fps || state === 'race' && auto() && (pilot?.cap || even) || 0; if (cap && now < due - 1) return; due = Math.max(due + 1000 / (cap || 1e3), now - 4); // a cap on pictures, never on the physics
   if (photo.on && state !== 'menu') { prev = now; if (refit) { refit = false; resize(); } still(); return; } if (paused) { prev = now; if (refit) { refit = false; resize(); post.render(0, 0, world.look, 0, null, film); } return; }
   const raw = (now - prev) / 1000; prev = now; if (busy || coarse && upright.matches && !net.role) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
-let tick = 0, cpu0 = 0, clockT = 0;
+let hudDt = 0, tick = 0, cpu0 = 0, clockT = 0;
 function step(dt, raw) {
   cpu0 = performance.now();
   if (refit) { refit = false; resize(); } // sizing empties the canvas, so do it right before drawing
@@ -556,9 +556,10 @@ function step(dt, raw) {
     else if (mine.out > 0) { wreckCam(); shake *= Math.exp(-4 * dt); wasOut = true; }
     else if (leapCam(dt)) { wasOut = true; shake *= Math.exp(-4 * dt); }
     else { chase(dt, pre > 2.95 || wasOut); wasOut = false; rushT = mine.boosting ? 1 : cl((speed(mine) - 22) / 62, 0, 1) ** 1.3 * .7; }
-    climate(dt); world.update(clock, cam, cinema || reel ? cam.position : mine.vis); perf.run('hud', () => hud(dt)); if (resultsAt && clock > resultsAt && !combat.playing) { resultsAt = clock + .5; results(); } drawFlow(dt); sound(dt, cinema);
+    climate(dt); world.update(clock, cam, cinema || reel ? cam.position : mine.vis); hudDt += dt; if (!lite || hudDt > .045) { perf.run('hud', () => hud(hudDt)); hudDt = 0; } /* phones: numbers 20 times a second; every rewrite makes the browser lay the page out again */ if (resultsAt && clock > resultsAt && !combat.playing) { resultsAt = clock + .5; results(); } drawFlow(dt); sound(dt, cinema);
   }
   if (lite) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = fit.reach === 1 || (odd = !odd) && fit.reach >= .7; } // a struggling phone gets them every other frame
+  for (const o of scene.children) if (o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry) o.layers.mask = (o.isInstancedMesh ? o.count : o.geometry.instanceCount) ? 1 : 0; // an empty set draws nothing but costs as much as a full one
   cam.updateProjectionMatrix(); rush += (rushT - rush) * Math.min(1, dt * 6); fx.update(dt, renderer.domElement.height, cam); if (state === 'race' && mine) film.update(dt, cam, pre > 0 || mine.out ? null : mine, speed(mine), mine.boosting, '#ffb070'); efk.update(dt); clocked.poll(); if (perf.on || pilot && state === 'race' && ++tick % 3 === 0) clocked.start(perf.on ? perf.n : -1); cpu0 = performance.now() - cpu0; perf.run('submit', () => post.render(dt, rush * opts.blur, state === 'menu' && room3?.on ? room3.look : world.look, 0, state !== 'menu' && mine ? views.get(mine.id)?.root : null, film)); clocked.end(); perf.frame(raw);
   // Trade resolution for smoothness when the machine can't keep up.
   // The look (effects) is settled while the start camera flies round and remembered; once racing, sharpness drops in small steps, and effects go once if that is not enough.
