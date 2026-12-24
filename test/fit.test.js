@@ -24,8 +24,9 @@ import { makePilot } from '../src/fit.js';
 const fly = (cost, secs, at = 0, cpu = 4) => { const fit = {}, p = makePilot(fit, .68, at), moves = []; for (let i = 0; i < secs * 60; i++) { const d = p.frame(cost(fit, i), cpu); if (d) moves.push([i, d]); } return { fit, p, moves }; };
 const chip = full => f => full * (f.k ** 2) * (1 - f.cut * .02 - f.eco * .05);
 test('the timed picture keeps some of the chip free and then stays put', () => { const { fit, moves } = fly(chip(16), 90); assert.ok(chip(16)(fit) < 14.8 && chip(16)(fit) > 8, JSON.stringify(fit)); assert.ok(moves.length <= 9, `${moves.length} changes`); assert.ok(moves.at(-1)[0] < 60 * 20); });
-test('decorations go before sharpness, and a fast chip keeps everything', () => { const { fit } = fly(chip(14), 30); assert.ok(fit.cut > 0 && fit.k === 1); assert.deepEqual(fly(chip(6), 30).fit, { cut: 0, k: 1, eco: 0 }); });
+test('decorations go before sharpness, and a fast chip keeps everything', () => { const { fit } = fly(chip(15.5), 30); assert.ok(fit.cut > 0 && fit.k === 1); assert.deepEqual(fly(chip(6), 30).fit, { cut: 0, k: 1, eco: 0 }); });
 test('the picture comes back slowly when there is room again, and does not swing', () => { const f = fly((x, i) => (i < 1200 ? chip(20) : chip(9))(x), 240); assert.equal(f.fit.k, 1); const edge = fly(x => x.cut + x.eco * 3 + (1 - x.k) * 40 > 5 ? 8 : 14, 600); assert.ok(edge.moves.length < 34, `${edge.moves.length} changes in ten minutes`); });
+test('an even 30 ends when the computer has time again', () => { const fit = {}, p = makePilot(fit, .68); for (let i = 0; i < 1500; i++) p.frame(60, 4); assert.equal(p.cap, 30); for (let i = 0; i < 1500; i++) p.frame(9, 4); assert.equal(p.cap, 0); });
 test('a busy processor never costs sharpness; a hopeless chip gets an even 30', () => { assert.equal(fly(() => 4, 60, 0, 16).fit.k, 1); const { p, fit } = fly(chip(60), 60); assert.equal(p.cap, 30); assert.equal(fit.k, .68); });
 import { evenRate, screenRate } from '../src/fit.js';
 test('a fast screen gets an even share of its rate when the chip cannot keep up with it', () => {

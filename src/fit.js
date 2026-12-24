@@ -15,9 +15,9 @@ export function makeTuner(fit, floor) {
     was = now; return true;
   };
 }
-/** What is saved, in this order: distant scenery, weather in the air, small reflections, sparks and smoke; then sharpness; then soft shading and the last reflections; then sharpness down to the floor. The road, the cores, warnings and the displays are never on this list. */
-export const CUTS = 4, SHARP = [1, .92, .85, .78, .72], ladder = floor => [...Array.from({ length: CUTS + 1 }, (_, i) => ({ cut: i, k: 1, eco: i >= 3 ? 1 : 0 })), ...SHARP.slice(1, 3).map(k => ({ cut: CUTS, k, eco: 1 })), { cut: CUTS, k: .85, eco: 2 }, ...SHARP.slice(3).filter(k => k > floor).map(k => ({ cut: CUTS, k, eco: 2 })), { cut: CUTS, k: floor, eco: 2 }];
-/** Automatic picture where the graphics chip can be timed. A screen that shows 60 pictures a second hides how close the chip is to too slow until it is, and then pictures drop in groups. So this keeps a fifth of its time free.
+/** What is saved, in this order: distant scenery, weather in the air, small reflections, sparks and smoke; then soft shading and the last reflections; then sharpness down to the floor. (Measured on built-in graphics: those two cost 4.4 ms of 14, half the sharpness only 2.6.) The road, the cores, warnings and the displays are never on this list. */
+export const CUTS = 4, SHARP = [1, .92, .85, .78, .72], ladder = floor => [...Array.from({ length: CUTS + 1 }, (_, i) => ({ cut: i, k: 1, eco: i >= 3 ? 1 : 0 })), ...SHARP.filter(k => k > floor).map(k => ({ cut: CUTS, k, eco: 2 })), { cut: CUTS, k: floor, eco: 2 }];
+/** Automatic picture where the graphics chip can be timed. A screen that shows 60 pictures a second hides how close the chip is to too slow until it is, and then pictures drop in groups. So this keeps a tenth of its time free; more is not to be had, since a chip with time left slows itself down to save power.
  *  Feed it both times of each frame; it answers with what it changed, or ''. Sizes come from a short fixed list, so drawing buffers are rarely made again. */
 export function makePilot(fit, floor, at = 0) {
   const L = ladder(floor); let g = [], c = [], step = Math.min(L.length - 1, at), rest = 0, calm = 0, need = 5, tried = false; const p80 = a => [...a].sort((x, y) => x - y)[a.length * .8 | 0], go = n => { step = Math.max(0, Math.min(L.length - 1, n)); Object.assign(fit, L[step]); rest = 20; g = []; c = []; };
@@ -25,8 +25,9 @@ export function makePilot(fit, floor, at = 0) {
     get step() { return step; }, get last() { return L.length - 1; }, /** 30 when even the plainest picture can't hold 60: an even 30 looks smoother than a ragged 40. */ cap: 0,
     frame(gpu, cpu, budget = 16.7) {
       if (rest > 0) { rest--; return ''; } c.push(cpu); if (gpu > 0) g.push(gpu); if (c.length < 60) return ''; const G = g.length > 8 ? p80(g) / (this.cap ? 33.3 : budget) : 0, C = p80(c) / (this.cap ? 33.3 : budget); g = []; c = [];
-      if (G > .8 || C > .8) { calm = 0; if (tried) { need = Math.min(120, need * 2); tried = false; } const to = G > .8 ? step + (G > 1.25 ? 2 : 1) : Math.min(CUTS, step + 1); /* sharpness does nothing for a busy processor */ if (to > L.length - 1 && step === L.length - 1 && G > 1 && !this.cap) { this.cap = 30; rest = 60; return 'steady 30'; } if (to === step || step === L.length - 1) return ''; go(to); return 'plainer'; }
-      if (G && G < .6 && C < .6 && step > 0 && ++calm >= need) { calm = 0; tried = true; go(step - 1); return 'finer'; } if (G >= .6) calm = 0; else if (tried && calm > 2) tried = false; return '';
+      if (G > .9 || C > .8) { calm = 0; if (tried) { need = Math.min(120, need * 2); tried = false; } const to = G > .9 ? step + (G > 1.25 ? 2 : 1) : Math.min(CUTS, step + 1); /* sharpness does nothing for a busy processor */ if (to > L.length - 1 && step === L.length - 1 && G > 1 && !this.cap) { this.cap = 30; rest = 60; return 'steady 30'; } if (to === step || step === L.length - 1) return ''; go(to); return 'plainer'; }
+      if (this.cap && G && G < .45 && C < .45 && ++calm >= need) { this.cap = 0; calm = 0; tried = true; rest = 60; return 'full speed again'; } // whatever slowed the computer down is over; if not, the next try waits twice as long
+      if (G && G < .6 && C < .6 && step > 0 && !(this.cap && G < .45 && C < .45) && ++calm >= need) { calm = 0; tried = true; go(step - 1); return 'finer'; } if (G >= .6) calm = 0; else if (tried && calm > 2) tried = false; return '';
     } };
 }
 /** How many pictures a second to aim for on a screen that can show hz. A 120 Hz screen fed 70 pictures shows some for 8 ms and some for 17: that looks like stutter. An even 60 does not. gpu = the chip's usual time for one picture. */

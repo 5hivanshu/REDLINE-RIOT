@@ -98,18 +98,18 @@ const eyeAt = new THREE.Vector3(1e9, 0, 0), eyeTo = new THREE.Vector3(), look = 
 const shX = new THREE.Vector3(), shY = new THREE.Vector3();
 export function createWorld(scene, renderer, quality) {
   uN.value = bakeNoise(); let G = null, bay = null, arches = [], anim = [], T, lamps = [], cells = [], pools = [], reach = 1, dyn = {}, L = null, cube = null, sky = null, pmrem = null, carRt = null, current = '';
-  const slim = lite ? '.lod' : ''; const D = new THREE.Object3D(), col = new THREE.Color(), spread = [.35, .75, 1]; let dens = spread[quality], farK = 1, farP = 1;
+  const slim = quality < 2 ? '.lod' : ''; const D = new THREE.Object3D(), col = new THREE.Color(), spread = [.35, .75, 1]; let dens = spread[quality], farK = 1, farP = 1;
   scene.fog = new THREE.FogExp2('#fff', .001); const hemi = new THREE.HemisphereLight('#fff', '#fff', 1), sun = new THREE.DirectionalLight('#fff', 1); sun.castShadow = quality > 0; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); const sc = sun.shadow.camera, SB = lite ? 36 : 62; sc.left = sc.bottom = -SB; sc.right = sc.top = SB; sc.near = 10; sc.far = 640; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; scene.add(hemi, sun, sun.target);
   const add = (g, m, o = {}) => { const x = new THREE.Mesh(g, m); x.receiveShadow = o.rs ?? true; x.castShadow = !!o.cs; x.renderOrder = m.userData.order || 0; if (o.p) x.position.set(...o.p); if (o.r) x.rotation.set(...o.r); (o.to || G).add(x); return x; };
   const inst = (g, m, list, o = {}) => {
-    if (!list.length) return []; if (o.cell && lite) return pooled(g, m, list, o); if (o.cell) { const by = {}; for (const l of list) (by[`${floor(l.x / o.cell)},${floor(l.z / o.cell)}`] ??= []).push(l); return Object.values(by).flatMap(l => inst(g, m, l, { ...o, cell: 0 })); }
+    if (!list.length) return []; if (o.cell && quality < 2) return pooled(g, m, list, o); if (o.cell) { const by = {}; for (const l of list) (by[`${floor(l.x / o.cell)},${floor(l.z / o.cell)}`] ??= []).push(l); return Object.values(by).flatMap(l => inst(g, m, l, { ...o, cell: 0 })); }
     const x = new THREE.InstancedMesh(g, m, list.length); list.forEach((l, i) => { D.position.set(l.x, l.y, l.z); D.rotation.set(l.rx || 0, l.ry || 0, l.rz || 0); D.scale.set(l.s ?? 1, l.sy ?? l.s ?? 1, l.sz ?? l.s ?? 1); D.updateMatrix(); x.setMatrixAt(i, D.matrix); if (l.c) x.setColorAt(i, l.c.isColor ? l.c : C(l.c)); }); x.castShadow = !!o.cs; x.receiveShadow = o.rs ?? true; (o.to || G).add(x); x.computeBoundingSphere(); if (o.far) cells.push({ m: x, c: x.boundingSphere.center, far: o.far, near: o.near || 0 }); return [x];
   };
-  /** Phones: one draw call per kind of scenery, holding only what stands near and ahead of the camera, instead of a call for every patch of land. */
+  /** Phones and built-in graphics: one draw call per kind of scenery, holding only what stands near and ahead of the camera, instead of a call for every patch of land. */
   const pooled = (g, m, list, o) => { const [x] = inst(g, m, list, { ...o, cell: 0, far: 0 }); x.frustumCulled = false; x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); pools.push({ m: x, at: x.instanceMatrix.array.slice(), col: x.instanceColor?.array.slice(), n: list.length, far: o.far || 700, near: o.near || 0, cs: !!o.cs }); return [x]; };
   function refill(p, fx, fz, all) {
     for (const q of pools) {
-      const { at, col } = q, A = q.m.instanceMatrix, B = q.m.instanceColor, near = (q.near * reach) ** 2, far = (q.near ? q.far : q.far * reach) ** 2, back = q.cs ? -20 : -9; let n = 0;
+      const { at, col } = q, A = q.m.instanceMatrix, B = q.m.instanceColor, near = (q.near * reach) ** 2, far = (q.near ? q.far : q.far * reach * (lite ? 1 : farK)) ** 2, back = q.cs ? lite ? -20 : -SB : -9; let n = 0;
       for (let i = 0; i < q.n; i++) { const o = i * 16, dx = at[o + 12] - p.x, dz = at[o + 14] - p.z, d = dx * dx + dz * dz; if (d >= far || d < near) continue; if (!all) { const a = dx * fx + dz * fz; if (a < back || abs(dx * fz - dz * fx) > a * 2.4 + 50) continue; }
         for (let k = 0; k < 16; k++) A.array[n * 16 + k] = at[o + k]; if (col) for (let k = 0; k < 3; k++) B.array[n * 3 + k] = col[i * 3 + k]; n++; }
       q.m.count = n; for (const [a, k] of [[A, 16], [B, 3]]) if (a && n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
