@@ -6,7 +6,7 @@ import { createDirector } from './director.js';
 import { applyHud, fine, fitHud, follow, moveParts } from './touch.js';
 import { LOCK, profileOf, stageTime } from './riotProfiles.js';
 import { LASTS, createAbilityHud } from './abilityHud.js';
-import { brighten, makePilot, makeTuner, evenRate, screenRate, usual } from './fit.js'; import { icon } from './icons.js';
+import { brighten, makePilot, makeTuner, nextFrameDue, evenRate, screenRate, usual } from './fit.js'; import { icon } from './icons.js';
 import { wheelArt } from './wheels.js';
 import * as THREE from 'three';
 import '@fontsource/barlow-condensed/latin-500.css';
@@ -265,7 +265,7 @@ function onEmit(k, c, d, info) {
   else if (k === 'reset') { fx.ring(c.x, c.y, c.z, '#cfe6ff', 4, .4); }
   else if (k === 'land') { v?.land(d.t); if (near && d.t > .5) { fx.puff(c.x, c.y, c.z, DUST[world.base]); au.sfx('land'); } if (me) { kick(Math.min(.5, d.t * .4)); if (d.t > .6 && race.live && !mine.finish) flow.add('Big air', d.t * 320); } }
   else if (k === 'pad' && me) { au.sfx('pad'); kick(.12); } else if (k === 'orb') { fx.take(d, c, me); if (me) au.sfx('core'); }
-  else if (k === 'pick' && me) { const s = SKILLS[c.item]; au.sfx('equip'); drawSkills(); abil.say(`${s.n} equipped`, picking() === 'auto' ? 'Auto-use enabled' : s.d, c.item); }
+  else if (k === 'pick' && me) { const s = SKILLS[c.item]; au.sfx('equip'); drawSkills(); abil.say(picking() === 'auto' ? `${s.n} · Auto` : coarse ? `${s.n} · Tap to use` : `${s.n} equipped`, s.d, c.item); }
   else if (k === 'spare') { if (me) { const n = Math.round(d * 100); abil.say('Ability slot full', n > 0 ? `Nitro +${n}%` : 'Nitro is full too', 'nitro'); } }
   else if (k === 'healed') { if (me && d >= 1) abil.say('Repair', `+${Math.round(d)} HP`, 'repair', 'good'); }
   else if (k === 'blocked') { const o = race.get(d), a = o && o !== c ? Math.atan2(o.x - c.x, o.z - c.z) - c.h : 0; v?.struck(Math.sin(a), Math.cos(a)); fx.ring(c.x, c.y + .4, c.z, '#3fa9ff', 5, .4); if (me) { au.sfx('block'); abil.flash('Blocked it'); abil.say('Hit blocked', d >= 0 && race.get(d) && d !== c.id ? `${race.get(d).cfg.name} got nothing` : 'The shield took it', 'shield', 'good'); } else if (d === mine.id) { au.sfx('block', .6); abil.say('Blocked', `${c.cfg.name} has a shield`, 'shield', 'bad'); } }
@@ -534,10 +534,13 @@ function aim() { const t = race.live && !mine.gone && !combat.playing && modeFx.
 /** Where the time goes: F8 shows it, Shift+F8 saves it as a file (perf.js). */
 const perf = createPerf(renderer, () => ({ map: world.id, mode: race ? race.mode?.def.name || 'Race' : 'garage', picture: opts.gfx, size: `${renderer.domElement.width}x${renderer.domElement.height}`, screen: hz + ' Hz', cap: opts.fps || pilot?.cap || even || 'none', step: pilot ? `${pilot.step}/${pilot.last}` : '-', eco: fit.eco, sharp: Math.round(fit.k * 100) + '%', cars: race?.cars.length || 0, riot: race?.cars.filter(c => c.riot > 0).length || 0, missiles: race?.missiles.length || 0, wrecks: race?.cars.filter(c => c.out > 0).length || 0, bodies: race?.world.bodies.len() || 0, ...fx.count, sounds: au.count(), loading: building || busy }));
 addEventListener('keydown', e => { if (e.code !== 'F8') return; e.preventDefault(); if (e.shiftKey) { if (perf.on) perf.save(); } else perf.on = !perf.on; }); if (new URLSearchParams(location.search).has('perf')) perf.on = true;
-let due = 0;
+let due = 0, previousCap = 0;
 function frame(now) {
   requestAnimationFrame(frame); gaps.push(now - called); called = now; if (gaps.length > 90) { hz = screenRate(gaps); gaps = []; even = evenRate(hz, gpuAvg * (even ? 1.35 : 1)); /* back to every picture only with room to spare */ }
-  const cap = opts.fps || state === 'race' && auto() && (pilot?.cap || even) || 0; if (cap && now < due - 1) return; due = Math.max(due + 1000 / (cap || 1e3), now - 4); // a cap on pictures, never on the physics
+  const cap = opts.fps || state === 'race' && auto() && (pilot?.cap || even) || 0;
+  if (cap !== previousCap) { previousCap = cap; due = now; }
+  if (cap && now < due - 1) return;
+  due = nextFrameDue(now, due, cap); // a cap on pictures, never on the physics
   if (photo.on && state !== 'menu') { prev = now; if (refit) { refit = false; resize(); } still(); return; } if (paused) { prev = now; if (refit) { refit = false; resize(); post.render(0, 0, world.look, 0, null, film); } return; }
   const raw = (now - prev) / 1000; prev = now; if (busy || coarse && upright.matches && !net.role) return; const dt = Math.min(.1, Math.max(.001, raw)); clock += dt; step(dt, raw); }
 let hudDt = 0, tick = 0, cpu0 = 0, clockT = 0;

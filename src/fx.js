@@ -128,6 +128,10 @@ const CAP = 2200;
 export function makeFx(scene) {
   const pos = new Float32Array(CAP * 3), col = new Float32Array(CAP * 4), siz = new Float32Array(CAP * 3), vel = new Float32Array(CAP * 3), eyeV = new THREE.Vector3(), eyeP = new THREE.Vector3(), P = Array.from({ length: CAP }, () => ({ life: 0 })); let head = 0, dim = 1, share = 1;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('pc', new THREE.BufferAttribute(col, 4)); g.setAttribute('ps', new THREE.BufferAttribute(siz, 3)); g.setAttribute('pv', new THREE.BufferAttribute(vel, 3));
+  // Keep simulation slots stable, pack only live particles into the GPU stream.
+  const streams = Object.values(g.attributes);
+  for (const attr of streams) attr.setUsage(THREE.DynamicDrawUsage);
+  g.setDrawRange(0, 0);
   // Premultiplied blending: alpha 0 adds light (sparks), alpha 1 covers (smoke). ps = size, seed (seed 0 = plain dot), age 0..1 (+2 = burning: white hot, then red, then soot)
   const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 }, uV: { value: eyeV }, uAs: { value: 1.6 }, uSun: { value: SUN }, uDim: { value: 1 }, uN },
     vertexShader: 'attribute vec4 pc; attribute vec3 ps,pv; varying vec4 vC; varying float vS,vA,vH; varying vec3 vL,vK; uniform float uH,uAs; uniform vec3 uSun,uV; void main(){ vC=pc; vS=ps.y; vH=step(1.5,ps.z); vA=ps.z-2.*vH; vL=mat3(viewMatrix)*uSun; vec4 p=modelViewMatrix*vec4(position+vec3(0.,step(.001,pc.a)*ps.x*.4,0.),1.); /* smoke stands on the road instead of being sliced by it */ gl_Position=projectionMatrix*p; gl_PointSize=min(uH*.5,ps.x*uH/max(.1,-p.z)); vK=vec3(1.,0.,1.); if(ps.y<=0.&&ps.x<.3){ vec4 e=projectionMatrix*(p-vec4(mat3(viewMatrix)*(pv-uV)*.011,0.)); vec2 l=(gl_Position.xy/max(.1,gl_Position.w)-e.xy/max(.1,e.w))*vec2(uAs,1.); float n=length(l),k=1.+min(7.,n*uH*.5/max(1.,gl_PointSize)); vK=vec3(l/max(n,1e-5),k); gl_PointSize=min(uH*.25,gl_PointSize*k*.8); } /* a spark is a line as long as it flies during one picture */ vC*=smoothstep(1.4,4.6+min(3.,ps.x)+vH*3.,-p.z); /* fire right before the lens would hide the road */ }',
@@ -213,12 +217,18 @@ export function makeFx(scene) {
     confetti(x, y, z, n = 120) { for (let i = 0; i < n; i++) spawn(x + R(9), y + rnd() * 5, z + R(5), R(7), 5 + rnd() * 12, R(7), { life: 2.5 + rnd() * 2, s: .16, c: ['#e0161c', '#f1efe8', '#f1b21a', '#8d949c', '#e0161c'][i % 5], k: 1.1, a: 1, g: 7, drag: 1.1 }); },
     firework(x, y, z) { const h = ['#ff3a2a', '#ffb52e', '#fff1d8', '#5fb0ff'][Math.floor(rnd() * 4)]; for (let i = 0; i < 120; i++) { const a = rnd() * 6.28, b = Math.acos(R()), v = 26 + rnd() * 8; spawn(x, y, z, Math.sin(b) * Math.cos(a) * v, Math.cos(b) * v, Math.sin(b) * Math.sin(a) * v, { life: 1.3 + rnd() * .7, s: .8, c: i % 4 ? h : '#fff4e0', k: 6, g: 9, drag: 1.2 }); } },
     /** Tyre marks of one car on this map. */ skid(car, map) { marks.lay(car, map); }, flush: marks.flush, marks,
-    reset() { marks.clear(); for (const p of P) p.life = 0; siz.fill(0); cores.clear(); skills.clear(); api.items(null, 0, 0); },
+    reset() { marks.clear(); for (const p of P) p.life = 0; g.setDrawRange(0, 0); api.count.particles = 0; cores.clear(); skills.clear(); api.items(null, 0, 0); },
     update(dt, h, cam) {
       pts.material.uniforms.uH.value = h; if (cam && dt > 0) { eyeV.copy(cam.position).sub(eyeP).divideScalar(dt); if (eyeV.lengthSq() > 2e4) eyeV.set(0, 0, 0); eyeP.copy(cam.position); pts.material.uniforms.uAs.value = cam.aspect; }
       for (const e of rings) if (e.t > 0) { e.t -= dt; const q = 1 - Math.max(0, e.t) / e.d, k = e.inward ? 1 - q : q; e.m.scale.setScalar(.3 + e.r * (1 - (1 - k) ** 2)); e.m.material.uniforms.uK.value = e.inward ? q * (1 - q) * 2 : 1 - q; if (e.t <= 0) e.m.visible = false; }
-      const was = api.count.particles; let n = 0; for (let i = 0; i < CAP; i++) { const p = P[i]; if (p.life <= 0) { if (siz[i * 3]) siz[i * 3] = 0; continue; } n++; p.life -= dt; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const q = Math.max(0, p.life / p.max), f = Math.min(1, q * 1.6), m = p.a && p.a < 1 ? p.a : 1; pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; vel[i * 3] = p.vx; vel[i * 3 + 1] = p.vy; vel[i * 3 + 2] = p.vz; const j = i * 4; col[j] = p.r * f * m; col[j + 1] = p.gn * f * m; col[j + 2] = p.b * f * m; col[j + 3] = p.a * f; siz[i * 3] = Math.max(.02, p.s + p.grow * (1 - q * q)); /* bursts out, then slows */ siz[i * 3 + 1] = p.seed; siz[i * 3 + 2] = 1 - q + p.heat; }
-      api.count.particles = n; if (n || was) g.attributes.position.needsUpdate = g.attributes.pc.needsUpdate = g.attributes.ps.needsUpdate = g.attributes.pv.needsUpdate = true;
+      let n = 0; for (let i = 0; i < CAP; i++) { const p = P[i]; if (p.life <= 0 || (p.life -= dt) <= 0) continue; const slot = n++; const d = Math.exp(-p.drag * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const q = Math.max(0, p.life / p.max), f = Math.min(1, q * 1.6), m = p.a && p.a < 1 ? p.a : 1; pos[slot * 3] = p.x; pos[slot * 3 + 1] = p.y; pos[slot * 3 + 2] = p.z; vel[slot * 3] = p.vx; vel[slot * 3 + 1] = p.vy; vel[slot * 3 + 2] = p.vz; const j = slot * 4; col[j] = p.r * f * m; col[j + 1] = p.gn * f * m; col[j + 2] = p.b * f * m; col[j + 3] = p.a * f; siz[slot * 3] = Math.max(.02, p.s + p.grow * (1 - q * q)); /* bursts out, then slows */ siz[slot * 3 + 1] = p.seed; siz[slot * 3 + 2] = 1 - q + p.heat; }
+      api.count.particles = n;
+      g.setDrawRange(0, n);
+      if (n) for (const attr of streams) {
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, n * attr.itemSize);
+        attr.needsUpdate = true;
+      }
     },
   }; return api;
 }

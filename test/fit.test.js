@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { brighten, makeTuner, usual } from '../src/fit.js';
+import { nextFrameDue, brighten, makeTuner, usual } from '../src/fit.js';
 const play = (speed, early = 8, late = 40) => { const fit = { eco: 0, k: 1 }, t = makeTuner(fit, .68), ecos = []; for (let i = 0; i < early + late; i++) { t(speed(fit), i < early); if (i >= early) ecos.push(fit.eco); } return [fit, new Set(ecos).size]; };
 test('a device held at 30 fps keeps the full picture', () => assert.deepEqual(play(() => 33)[0], { eco: 0, k: 1 }));
 test('a fast device is left alone', () => assert.deepEqual(play(() => 16.7)[0], { eco: 0, k: 1 }));
@@ -32,4 +32,22 @@ import { evenRate, screenRate } from '../src/fit.js';
 test('a fast screen gets an even share of its rate when the chip cannot keep up with it', () => {
   assert.equal(evenRate(60, 14), 0); assert.equal(evenRate(120, 11), 60); assert.equal(evenRate(144, 11), 72); assert.equal(evenRate(240, 9), 60); assert.equal(evenRate(120, 4), 0); assert.equal(evenRate(144, 3), 0);
   assert.equal(screenRate([...Array(60).fill(8.33), ...Array(30).fill(16.7)]), 120); assert.equal(screenRate(Array(90).fill(16.7)), 60);
+});
+
+test('a stall does not produce catch-up frames', () => {
+  assert.equal(nextFrameDue(500, 120, 30), 500 + 1000 / 30);
+  assert.equal(nextFrameDue(500, 120, 0), 500);
+});
+
+test('frame caps retain cadence on different displays', () => {
+  for (const [hz, cap] of [[120, 60], [60, 30], [144, 60]]) {
+    let due = 0, count = 0;
+    for (let i = 0; i < hz * 5; i++) {
+      const now = i * 1000 / hz;
+      if (now < due - 1) continue;
+      due = nextFrameDue(now, due, cap);
+      count++;
+    }
+    assert.equal(count, cap * 5);
+  }
 });

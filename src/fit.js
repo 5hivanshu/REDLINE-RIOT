@@ -36,3 +36,10 @@ export const evenRate = (hz, gpu) => hz < 100 || gpu < 780 / hz ? 0 : hz / Math.
 export const screenRate = gaps => { const s = gaps.filter(g => g > 3).sort((a, b) => a - b); return s.length < 20 ? 60 : Math.round(1000 / s[s.length * .15 | 0]); };
 /** A slow spell yesterday must not blur today: each race starts one step better than the last one ended, and the countdown takes it back if that is too much. */
 export const brighten = fit => { if (fit.k < 1) fit.k = Math.min(1, fit.k / .84); else if (fit.reach < 1) fit.reach += .25; else if (fit.eco && !('reach' in fit)) fit.eco--; else return false; return true; };
+
+// Keep fractional cadence across refresh rates, discard debt after a stall.
+export function nextFrameDue(now, due, cap) {
+  if (!cap) return now;
+  const interval = 1000 / cap;
+  return (now - due >= interval ? now : due) + interval;
+}
